@@ -184,7 +184,7 @@ function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show')
 function note(t){$('#note').innerHTML=t?`<div>${esc(t)}</div>`:''}
 function allThemes(){const o=[];for(const [uid,d] of Object.entries(props))for(const it of (d.items||[]))o.push({...it,by:uid});return o}
 function themeVotes(tid){let c=0;for(const b of Object.values(ballots))if(b.themes&&b.themes[tid])c++;return c}
-function nomTally(cid){const m={};for(const b of Object.values(ballots))for(const raw of (b.noms&&b.noms[cid]||[])){const pp=parsePeople(raw),n=pp&&pp.length>1?pairKey(pp):raw,k=norm(n);if(!k)continue;(m[k]||(m[k]={name:n,count:0})).count++}return Object.values(m).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name))}
+function nomTally(cid){const m={};for(const b of Object.values(ballots))for(const raw of (b.noms&&b.noms[cid]||[])){const pp=parsePeople(raw),n=pp?(pp.length>1?pairKey(pp):pp[0]):raw,k=norm(n);if(!k)continue;(m[k]||(m[k]={name:n,count:0})).count++}return Object.values(m).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name))}
 function pickTally(cid){const m={};for(const b of Object.values(ballots)){const p=b.picks&&b.picks[cid];if(p)m[p]=(m[p]||0)+1}return m}
 const myB=()=>{const b=JSON.parse(JSON.stringify(ballots[me]||{}));b.themes=b.themes||{};b.noms=b.noms||{};b.picks=b.picks||{};return b};
 function errText(e){const c=e&&e.code;if(c==='permission-denied')return'No tienes permiso para hacer eso.';if(c==='resource-exhausted')return'Se ha superado el límite gratuito de hoy.';return'No se pudo guardar. Inténtalo otra vez.'}
@@ -210,15 +210,17 @@ function v1(){
   const mx=Math.max(1,...th.map(t=>t.votes));
   return h+'<ol class="themes">'+th.map((t,i)=>{const on=!!mine[t.id],ch=chosen.has(t.id),top=i<TOP;return `${i===TOP?`<li class="cutline">Hasta aquí entran en los premios · desde aquí se quedan fuera</li>`:''}<li class="theme${ch?' chosen':''}${top?'':' out'}"><span class="pos${top?' in':''}">${i+1}</span><div class="tbody"><div class="ttext">${esc(t.text)}${ch?'<span class="badge">Elegida</span>':''}</div><div class="tby">Propuesta por ${esc(nameOf(t.by))}</div><div class="bar"><i style="width:${t.votes/mx*100}%"></i></div></div><div class="tact">${owner?`<button class="link gold-t" data-act="pick" data-id="${esc(t.id)}">${ch?'Descartar':'Elegir'}</button>`:''}${(t.by===me&&open)||owner?`<button class="link" data-act="delt" data-id="${esc(t.id)}" data-by="${esc(t.by)}">Quitar</button>`:''}<button class="vote${on?' on':''}" data-act="vt" data-id="${esc(t.id)}" ${open&&canWrite?'':'disabled'} aria-pressed="${on}"><b>${t.votes}</b><span>${on?'Votada':'Votar'}</span></button></div></li>`}).join('')+'</ol></section>';
 }
-const DEF_MEMBERS=['Tupac','Serpi','Javipro','Ichi','David','Escacena','Alex','Romero','Mora','Mario','Rafaelo','Camino','Coque','Dani','Rey','Hugo','Javisaurus','Jesuli','Julicg','Sanchet','Mi','Nacho','Mili'];
-const members=()=>(cfg.members&&cfg.members.length?cfg.members:DEF_MEMBERS);
+const DEF_MEMBERS=['Tupac','Serpi','Javipro','Ichi','David','Escacena','Alex','Romero','Mora','Mario','Rafaelo','Camino','Coque','Dani','Rey','Hugo','Javisaurus','Jesuli','Julicg','Sanchet','Miguel','Nacho','Mili'];
+const ALIAS={mi:'Miguel'};
+const fix=n=>ALIAS[norm(n)]||n;
+const members=()=>[...new Set((cfg.members&&cfg.members.length?cfg.members:DEF_MEMBERS).map(fix))];
 const ctype=c=>c.type||'persona';
 const csize=c=>ctype(c)==='grupo'?Math.max(2,Math.min(6,c.size||2)):1;
 const TYPES={persona:'Una persona',grupo:'Varias personas por nominación',contenido:'Vídeo, foto o audio',mensaje:'Mensaje del año (texto y autor)'};
 const draft={},adraft={},manOpen=new Set(),msgAuthor={};let advConfirm=false;
 function guessType(t){const n=norm(t);if(/mensaje/.test(n))return'mensaje';if(/mensaje|video|foto|audio|meme|story|historia|momento|frase|tiktok|chat|sticker|cancion/.test(n))return'contenido';if(/tocay|pareja|duo|trio/.test(n))return'grupo';return'persona'}
 function pairKey(arr){const ms=members();return [...arr].sort((a,b)=>ms.indexOf(a)-ms.indexOf(b)).join(' y ')}
-function parsePeople(str){const ms=members(),out=[];const parts=String(str).split(/\s*(?:,|\+|\/|&|\sy\s)\s*/).map(x=>x.trim()).filter(Boolean);for(const p of parts){const m=ms.find(x=>norm(x)===norm(p));if(!m)return null;if(!out.includes(m))out.push(m)}return out}
+function parsePeople(str){const ms=members(),out=[];const parts=String(str).split(/\s*(?:,|\+|\/|&|\sy\s)\s*/).map(x=>x.trim()).filter(Boolean);for(const p of parts){const m=ms.find(x=>norm(x)===norm(fix(p)));if(!m)return null;if(!out.includes(m))out.push(m)}return out}
 const VEXT=/\.(mp4|webm|mov|m4v)(\?.*)?$/i,IEXT=/\.(jpe?g|png|webp|gif)(\?.*)?$/i,FILE_RE=/^[\w\-. ()]+\.(mp4|webm|mov|m4v|jpe?g|png|webp|gif)$/i;
 function validMedia(m){m=String(m||'').trim();return !m||FILE_RE.test(m)||/^https:\/\/\S+$/.test(m)}
 function mediaHtml(m){
@@ -252,7 +254,7 @@ function slotsHtml(c,mine,mx,cur){
   return h+'</div>';
 }
 function nomPicker(c,mine,mx,open){
-  const t=ctype(c),ms=members();
+  const t=ctype(c),ms=members();if(t==='persona')mine=mine.map(fix);
   if(t==='contenido')return slotsHtml(c,mine,mx,'Escríbela abajo')+(mine.length<mx?`<form class="add sm" data-form="nom" data-c="${esc(c.id)}"><input id="nom-${esc(c.id)}" maxlength="120" placeholder="Describe cuál es, p. ej. «El audio de Mora en la feria»" autocomplete="off" required><button class="btn">Añadir</button></form>`:'');
   if(t==='persona'){const sel=new Set(mine);return slotsHtml(c,mine,mx,'Toca un nombre')+`<div class="people">${ms.map(m=>{const on=sel.has(m);return `<button class="pp${on?' on':''}" data-act="tp" data-c="${esc(c.id)}" data-n="${esc(m)}" ${!on&&mine.length>=mx?'disabled':''} aria-pressed="${on}">${esc(m)}</button>`}).join('')}</div>`}
   const k=csize(c),d=draft[c.id]||[],full=mine.length>=mx;
@@ -261,7 +263,7 @@ function nomPicker(c,mine,mx,open){
 }
 function allMsgs(cid){const o=[];for(const [uid,b] of Object.entries(ballots))for(const m of (b.msgs&&b.msgs[cid]||[]))if(m&&m.id&&m.text)o.push({...m,by:uid});return o}
 function msgVotes(cid,mid){let n=0;for(const b of Object.values(ballots))if((b.noms&&b.noms[cid]||[]).includes(mid))n++;return n}
-function bubble(text,author){return `<div class="bub"><p>${esc(text)}</p><span>— ${esc(author||'')}</span></div>`}
+function bubble(text,author){return `<div class="bub"><p>${esc(text)}</p><span>— ${esc(fix(author||''))}</span></div>`}
 function msgCat(c,b,mx,open){
   const mine=b.noms[c.id]||[],off=c.nominees||[],ms=members(),au=msgAuthor[c.id]||'',myCount=(b.msgs&&b.msgs[c.id]||[]).length;
   const list=allMsgs(c.id).map(m=>({...m,votes:owner?msgVotes(c.id,m.id):0})).sort((a,b)=>owner?(b.votes-a.votes||a.at-b.at):a.at-b.at);
@@ -397,7 +399,7 @@ $('#view').addEventListener('click',e=>{
   else if(a==='crown')saveCfg(x=>{const k=x.cats.find(k=>k.id===c);if(!k)return;if(k.revealed&&k.winner===id)k.revealed=false;else{k.winner=id;k.revealed=true}});
   else if(a==='up')saveCfg(x=>{const i=+b.dataset.i;if(i>0)[x.cats[i-1],x.cats[i]]=[x.cats[i],x.cats[i-1]]});
   else if(a==='rmcat')saveCfg(x=>{x.cats.splice(+b.dataset.i,1)});
-  else if(a==='tp'){const n=b.dataset.n;saveBallot(x=>{const l=x.noms[c]=x.noms[c]||[];const i=l.indexOf(n);if(i>=0)l.splice(i,1);else if(l.length<maxN()&&members().includes(n))l.push(n)})}
+  else if(a==='tp'){const n=b.dataset.n;saveBallot(x=>{const l=x.noms[c]=(x.noms[c]||[]).map(fix);const i=l.indexOf(n);if(i>=0)l.splice(i,1);else if(l.length<maxN()&&members().includes(n))l.push(n)})}
   else if(a==='dp'){const n=b.dataset.n,d=draft[c]=draft[c]||[],k=cfg.cats.find(k=>k.id===c);if(!k)return;const i=d.indexOf(n);if(i>=0)d.splice(i,1);else if(d.length<csize(k))d.push(n);
     if(d.length===csize(k)){const key=pairKey(d);draft[c]=[];const mine=(myB().noms[c]||[]);if(mine.some(v=>norm(v)===norm(key))){toast('Esa nominación ya la tienes.');render();return}saveBallot(x=>{const l=x.noms[c]=x.noms[c]||[];if(l.length<maxN())l.push(key)})}else render()}
   else if(a==='mau'){msgAuthor[c]=msgAuthor[c]===b.dataset.n?'':b.dataset.n;render()}
