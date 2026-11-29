@@ -96,6 +96,13 @@ input::placeholder{color:#8f6f78}
 .pp{font:inherit;font-size:14px;min-height:40px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
 .pp.on{background:var(--gold);color:#2a1206;border-color:var(--gold);font-weight:600}.pp:disabled{opacity:.4;cursor:default}
 .addg{margin-top:10px}
+.bub{background:#f6ede4;color:#1d0f14;border-radius:16px 16px 16px 4px;padding:10px 14px;width:100%;text-align:left}
+.bub p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}.bub span{display:block;font-size:13px;color:#7a4b55;margin-top:6px;font-weight:600}
+.msgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px;margin-top:12px}
+.msg{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:10px}.msg.on{border-color:var(--gold);box-shadow:0 0 0 3px rgba(242,193,78,.2)}
+.mrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.mrow .tby{flex:1}
+.msgform{display:grid;gap:4px;margin-top:6px}.msgform .addg{justify-self:start}
+.cat.wide-cat{grid-column:1/-1}.mcard{align-items:stretch}.adv{margin-top:14px}.adv .btn{margin-top:8px}
 .rule{margin:14px 0 0;background:#3a2410;border:1px solid var(--gold2);border-radius:12px;padding:12px 14px;max-width:68ch}.rule strong{color:var(--gold)}
 .pos{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--panel2);color:var(--mute);font-variant-numeric:tabular-nums}.pos.in{background:var(--gold);color:#2a1206}
 .theme.out{opacity:.72}
@@ -194,7 +201,7 @@ function v1(){
   const th=allThemes().map(t=>({...t,votes:themeVotes(t.id)})).sort((a,b)=>b.votes-a.votes||a.at-b.at);
   const voters=Object.values(ballots).filter(b=>b.themes&&Object.keys(b.themes).length).length;
   const TOP=cfg.topThemes||15;
-  let h=`<section><h2>Temáticas</h2><p class="sub">${open?'Propón categorías para los premios y vota todas las que quieras que salgan.':closedMsg(1)}</p><div class="rule"><strong>Las ${TOP} temáticas más votadas serán las categorías de los premios.</strong> Si hay empate en el último puesto, decide el organizador.</div>`;
+  let h=`<section><h2>Temáticas</h2><p class="sub">${open?'Propón categorías para los premios y vota todas las que quieras que salgan.':closedMsg(1)}</p><div class="rule"><strong>Las ${TOP} temáticas más votadas, más «Mensaje del año», serán las ${TOP+1} categorías de los premios.</strong> Si hay empate en el último puesto, decide el organizador.</div>`+advanceBox();
   if(open&&canWrite)h+=`<form class="add" data-form="theme"><input id="newTheme" maxlength="80" placeholder="Ej.: El que siempre llega tarde" autocomplete="off" required><button class="btn gold">Proponer</button></form>`;
   else if(open)h+=noWrite();
   h+=`<p class="meta">${th.length} propuestas · ${voters} ${voters===1?'persona ha':'personas han'} votado · ${cfg.cats.length} elegidas</p>`;
@@ -206,9 +213,9 @@ const DEF_MEMBERS=['Tupac','Serpi','Javipro','Ichi','David','Escacena','Alex','R
 const members=()=>(cfg.members&&cfg.members.length?cfg.members:DEF_MEMBERS);
 const ctype=c=>c.type||'persona';
 const csize=c=>ctype(c)==='grupo'?Math.max(2,Math.min(6,c.size||2)):1;
-const TYPES={persona:'Una persona',grupo:'Varias personas por nominación',contenido:'Mensaje, vídeo o foto'};
-const draft={},adraft={},manOpen=new Set();
-function guessType(t){const n=norm(t);if(/mensaje|video|foto|audio|meme|story|historia|momento|frase|tiktok|chat|sticker|cancion/.test(n))return'contenido';if(/tocay|pareja|duo|trio/.test(n))return'grupo';return'persona'}
+const TYPES={persona:'Una persona',grupo:'Varias personas por nominación',contenido:'Vídeo, foto o audio',mensaje:'Mensaje del año (texto y autor)'};
+const draft={},adraft={},manOpen=new Set(),msgAuthor={};let advConfirm=false;
+function guessType(t){const n=norm(t);if(/mensaje/.test(n))return'mensaje';if(/mensaje|video|foto|audio|meme|story|historia|momento|frase|tiktok|chat|sticker|cancion/.test(n))return'contenido';if(/tocay|pareja|duo|trio/.test(n))return'grupo';return'persona'}
 function pairKey(arr){const ms=members();return [...arr].sort((a,b)=>ms.indexOf(a)-ms.indexOf(b)).join(' y ')}
 function parsePeople(str){const ms=members(),out=[];const parts=String(str).split(/\s*(?:,|\+|\/|&|\sy\s)\s*/).map(x=>x.trim()).filter(Boolean);for(const p of parts){const m=ms.find(x=>norm(x)===norm(p));if(!m)return null;if(!out.includes(m))out.push(m)}return out}
 const VEXT=/\.(mp4|webm|mov|m4v)(\?.*)?$/i,IEXT=/\.(jpe?g|png|webp|gif)(\?.*)?$/i,FILE_RE=/^[\w\-. ()]+\.(mp4|webm|mov|m4v|jpe?g|png|webp|gif)$/i;
@@ -226,8 +233,9 @@ function mediaHtml(m){
 function nomineesBlock(c){
   const off=c.nominees||[],t=ctype(c);
   let h=`<span class="lbl">Nominados oficiales · ${off.length}/${maxN()}</span>`;
-  if(off.length)h+='<div class="noms">'+off.map(n=>`<div class="nom">${t==='contenido'?'':photo(n,'ph')}<span class="nn">${esc(n.name)}</span>${owner?`${t!=='contenido'?`<label class="link">Foto<input type="file" accept="image/*" hidden data-act="photo" data-c="${esc(c.id)}" data-id="${esc(n.id)}"></label>`:''}<button class="link" data-act="rmnominee" data-c="${esc(c.id)}" data-id="${esc(n.id)}">Quitar</button>`:''}${t==='contenido'&&n.media?`<div class="mwrap">${mediaHtml(n.media)}</div>`:''}${owner&&t==='contenido'?`<form class="add sm full" data-form="media" data-c="${esc(c.id)}" data-id="${esc(n.id)}"><input id="media-${esc(n.id)}" maxlength="300" placeholder="Archivo de la carpeta media o enlace" value="${esc(n.media||'')}" autocomplete="off"><button class="btn">Guardar</button></form>`:''}</div>`).join('')+'</div>';
-  if(owner&&off.length<maxN()){
+  if(off.length&&t==='mensaje')h+='<div class="msgs">'+off.map(n=>`<div class="msg">${bubble(n.msg,n.name)}${owner?`<div class="mrow"><span></span><button class="link" data-act="rmnominee" data-c="${esc(c.id)}" data-id="${esc(n.id)}">Quitar</button></div>`:''}</div>`).join('')+'</div>';
+  else if(off.length)h+='<div class="noms">'+off.map(n=>`<div class="nom">${t==='contenido'?'':photo(n,'ph')}<span class="nn">${esc(n.name)}</span>${owner?`${t!=='contenido'?`<label class="link">Foto<input type="file" accept="image/*" hidden data-act="photo" data-c="${esc(c.id)}" data-id="${esc(n.id)}"></label>`:''}<button class="link" data-act="rmnominee" data-c="${esc(c.id)}" data-id="${esc(n.id)}">Quitar</button>`:''}${t==='contenido'&&n.media?`<div class="mwrap">${mediaHtml(n.media)}</div>`:''}${owner&&t==='contenido'?`<form class="add sm full" data-form="media" data-c="${esc(c.id)}" data-id="${esc(n.id)}"><input id="media-${esc(n.id)}" maxlength="300" placeholder="Archivo de la carpeta media o enlace" value="${esc(n.media||'')}" autocomplete="off"><button class="btn">Guardar</button></form>`:''}</div>`).join('')+'</div>';
+  if(owner&&off.length<maxN()&&t!=='mensaje'){
     if(t==='contenido')h+=`<form class="add sm" data-form="nominee" data-c="${esc(c.id)}"><input id="nominee-${esc(c.id)}" maxlength="120" placeholder="Nominar a mano (descripción)" autocomplete="off" required><button class="btn">Nominar</button></form>`;
     else{const taken=new Set(off.map(n=>n.name)),ad=adraft[c.id]||[],ms=members().filter(m=>t==='grupo'||!taken.has(m));
       h+=`<details class="manual" data-c="${esc(c.id)}" ${manOpen.has(c.id)?'open':''}><summary>Nominar a mano</summary>${t==='grupo'?`<p class="meta">${ad.length?esc(ad.join(' + '))+' + …':`Toca ${csize(c)} personas`}</p>`:'<p class="meta">Toca un nombre para nominarlo.</p>'}<div class="people">${ms.map(m=>`<button class="pp${ad.includes(m)?' on':''}" data-act="an" data-c="${esc(c.id)}" data-n="${esc(m)}">${esc(m)}</button>`).join('')}</div></details>`}
@@ -250,14 +258,36 @@ function nomPicker(c,mine,mx,open){
   const cur=d.length?d.join(' + ')+(d.length<k?' + …':''):`Elige ${k} personas`;
   return slotsHtml(c,mine,mx,cur)+(full?'':`<p class="meta">Toca ${k} nombres para rellenar la nominación ${mine.length+1}. Al completarla pasa sola a la siguiente.</p><div class="people">${ms.map(m=>{const on=d.includes(m);return `<button class="pp${on?' on':''}" data-act="dp" data-c="${esc(c.id)}" data-n="${esc(m)}" aria-pressed="${on}">${esc(m)}</button>`}).join('')}</div>`);
 }
+function allMsgs(cid){const o=[];for(const [uid,b] of Object.entries(ballots))for(const m of (b.msgs&&b.msgs[cid]||[]))if(m&&m.id&&m.text)o.push({...m,by:uid});return o}
+function msgVotes(cid,mid){let n=0;for(const b of Object.values(ballots))if((b.noms&&b.noms[cid]||[]).includes(mid))n++;return n}
+function bubble(text,author){return `<div class="bub"><p>${esc(text)}</p><span>— ${esc(author||'')}</span></div>`}
+function msgCat(c,b,mx,open){
+  const mine=b.noms[c.id]||[],off=c.nominees||[],ms=members(),au=msgAuthor[c.id]||'',myCount=(b.msgs&&b.msgs[c.id]||[]).length;
+  const list=allMsgs(c.id).map(m=>({...m,votes:msgVotes(c.id,m.id)})).sort((a,b)=>b.votes-a.votes||a.at-b.at);
+  let h=`<article class="cat wide-cat"><h3>${esc(c.name)}</h3><p class="ctag">Propón un mensaje que alguien del grupo haya enviado, di quién lo escribió y vota hasta ${mx} de los propuestos. Los ${mx} más votados pasan a la final.</p>`;
+  if(open&&canWrite){
+    h+=myCount<5?`<form class="msgform" data-form="msg" data-c="${esc(c.id)}"><textarea id="msg-${esc(c.id)}" rows="3" maxlength="500" placeholder="Copia aquí el mensaje tal cual"></textarea><p class="meta">¿Quién lo envió? ${au?`<b>${esc(au)}</b>`:'Toca su nombre'}</p><div class="people">${ms.map(m=>`<button type="button" class="pp${au===m?' on':''}" data-act="mau" data-c="${esc(c.id)}" data-n="${esc(m)}" aria-pressed="${au===m}">${esc(m)}</button>`).join('')}</div><button class="btn gold addg">Proponer mensaje</button></form>`:'<p class="meta">Ya has propuesto 5 mensajes.</p>';
+    h+=`<p class="lbl">Tus votos: ${mine.length}/${mx}</p>`;
+  }
+  if(!list.length)h+='<p class="meta">Todavía no hay mensajes propuestos.</p>';
+  else h+='<div class="msgs">'+list.map(m=>{const on=mine.includes(m.id),isOff=off.some(o=>o.msgId===m.id);return `<div class="msg${on?' on':''}">${bubble(m.text,m.author)}<div class="mrow"><span class="tby">Propuesto por ${esc(nameOf(m.by))}${isOff?'<span class="badge">Nominado</span>':''}</span>${m.by===me&&open?`<button class="link" data-act="delmsg" data-c="${esc(c.id)}" data-id="${esc(m.id)}">Quitar</button>`:''}${owner&&!isOff&&off.length<mx?`<button class="link gold-t" data-act="nommsg" data-c="${esc(c.id)}" data-id="${esc(m.id)}">Nominar</button>`:''}<button class="vote${on?' on':''}" data-act="vmsg" data-c="${esc(c.id)}" data-id="${esc(m.id)}" ${open&&canWrite&&(on||mine.length<mx)?'':'disabled'} aria-pressed="${on}"><b>${m.votes}</b><span>${on?'Votado':'Votar'}</span></button></div></div>`}).join('')+'</div>';
+  if(off.length||owner)h+=nomineesBlock(c);
+  return h+'</article>';
+}
+function advanceBox(){
+  if(!owner||cfg.phase!==1)return'';
+  const TOP=cfg.topThemes||15;
+  return `<div class="rule adv"><strong>Cerrar las temáticas</strong><p class="meta">Elige automáticamente las ${TOP} más votadas, añade «Mensaje del año» (${TOP+1} categorías en total) y abre la fase de nominados. Si alguna temática ya estaba elegida, conserva su tipo.</p>${advConfirm?`<button class="btn gold" data-act="advance">Sí, cerrar y abrir nominados</button> <button class="btn" data-act="advcancel">Cancelar</button>`:`<button class="btn gold" data-act="advask">Cerrar temáticas y abrir nominados</button>`}</div>`;
+}
 function v2(){
   if(cfg.phase<2&&!owner)return locked(2);
   const open=isOpen(2),b=myB(),mx=maxN();
-  let h=`<section><h2>Nominados</h2><p class="sub">${open?`Nomina hasta ${mx} por categoría, solo entre la gente del grupo. En las de mensajes o vídeos describe cuál es. Los ${mx} más repetidos pasan a la votación final.`:closedMsg(2)}</p>`;
+  let h=`<section><h2>Nominados</h2><p class="sub">${open?`Nomina hasta ${mx} por categoría, solo entre la gente del grupo. En las de vídeos describe cuál es y en «Mensaje del año» propón y vota mensajes. Los ${mx} más repetidos pasan a la votación final.`:closedMsg(2)}</p>`;
   if(open&&!canWrite)h+=noWrite();
   if(!cfg.cats.length)return h+`<div class="empty">Aún no hay categorías elegidas.</div></section>`;
   h+=`<datalist id="members">${members().map(n=>`<option value="${esc(n)}">`).join('')}</datalist><div class="cats">`;
   for(const c of cfg.cats){
+    if(ctype(c)==='mensaje'){h+=msgCat(c,b,mx,open);continue}
     const t=ctype(c),mine=b.noms[c.id]||[],tl=nomTally(c.id),off=c.nominees||[];
     h+=`<article class="cat"><h3>${esc(c.name)}</h3><p class="ctag">${esc(t==='grupo'?`${csize(c)} personas por nominación`:TYPES[t])}</p>`;
     if(open&&canWrite)h+=nomPicker(c,mine,mx,open);
@@ -277,7 +307,8 @@ function v3(){
   h+='<div class="cats wide">';
   for(const c of cats){
     const pick=b.picks[c.id],t=pickTally(c.id),tot=Object.values(t).reduce((a,x)=>a+x,0),ct=ctype(c),dis=open&&canWrite?'':'disabled';
-    h+=`<article class="cat"><h3>${esc(c.name)}</h3><div class="cards${ct==='contenido'?' two':''}">`+c.nominees.map(n=>{const on=pick===n.id,win=c.revealed&&c.winner===n.id,cnt=owner||c.revealed?`<span class="cnt">${t[n.id]||0} votos</span>`:'';
+    h+=`<article class="cat"><h3>${esc(c.name)}</h3><div class="cards${ct==='contenido'||ct==='mensaje'?' two':''}">`+c.nominees.map(n=>{const on=pick===n.id,win=c.revealed&&c.winner===n.id,cnt=owner||c.revealed?`<span class="cnt">${t[n.id]||0} votos</span>`:'';
+      if(ct==='mensaje')return `<div class="card mcard${on?' on':''}${win?' win':''}">${bubble(n.msg,n.name)}${cnt}<button class="btn${on?' gold':''} vbtn" data-act="pk" data-c="${esc(c.id)}" data-id="${esc(n.id)}" ${dis} aria-pressed="${on}">${on?'Tu voto':'Votar'}</button></div>`;
       if(ct==='contenido')return `<div class="card${on?' on':''}${win?' win':''}">${n.media?mediaHtml(n.media):'<div class="nomedia">Sin archivo todavía</div>'}<span class="nn">${esc(n.name)}</span>${cnt}<button class="btn${on?' gold':''} vbtn" data-act="pk" data-c="${esc(c.id)}" data-id="${esc(n.id)}" ${dis} aria-pressed="${on}">${on?'Tu voto':'Votar'}</button></div>`;
       return `<button class="card${on?' on':''}${win?' win':''}" data-act="pk" data-c="${esc(c.id)}" data-id="${esc(n.id)}" ${dis} aria-pressed="${on}">${photo(n,'big')}<span class="nn">${esc(n.name)}</span>${on?'<span class="mine">Tu voto</span>':''}${cnt}</button>`}).join('')+'</div>';
     if(owner)h+=`<p class="meta">${tot} votos emitidos. El recuento solo aparece en tu vista de organizador hasta que lo reveles en la gala.</p>`;
@@ -293,7 +324,8 @@ function v4(){
   for(const c of cats){
     const t=pickTally(c.id),w=c.revealed&&c.nominees.find(n=>n.id===c.winner);
     h+=`<article class="cat env${w?' open':''}"><h3>${esc(c.name)}</h3>`;
-    if(w)h+=ctype(c)==='contenido'?`<div class="winc"><span class="lbl">Ganador</span>${w.media?mediaHtml(w.media):''}<strong class="wname">${esc(w.name)}</strong><span class="meta">${t[w.id]||0} votos</span></div>`:`<div class="winner">${photo(w,'huge')}<div><span class="lbl">Ganador</span><strong class="wname">${esc(w.name)}</strong><span class="meta">${t[w.id]||0} votos</span></div></div>`;
+    if(w&&ctype(c)==='mensaje')h+=`<div class="winc"><span class="lbl">Ganador</span>${bubble(w.msg,w.name)}<strong class="wname">${esc(w.name)}</strong><span class="meta">${t[w.id]||0} votos</span></div>`;
+    else if(w)h+=ctype(c)==='contenido'?`<div class="winc"><span class="lbl">Ganador</span>${w.media?mediaHtml(w.media):''}<strong class="wname">${esc(w.name)}</strong><span class="meta">${t[w.id]||0} votos</span></div>`:`<div class="winner">${photo(w,'huge')}<div><span class="lbl">Ganador</span><strong class="wname">${esc(w.name)}</strong><span class="meta">${t[w.id]||0} votos</span></div></div>`;
     else h+='<div class="sealed">Sobre cerrado</div>';
     if(owner){const s=[...c.nominees].sort((a,b)=>(t[b.id]||0)-(t[a.id]||0));h+=`<span class="lbl">Recuento (solo tú)</span><ul class="tally">${s.map(n=>`<li><span>${esc(n.name)}</span><span></span><b>${t[n.id]||0}</b><button class="link gold-t" data-act="crown" data-c="${esc(c.id)}" data-id="${esc(n.id)}">${c.revealed&&c.winner===n.id?'Ocultar':'Coronar'}</button></li>`).join('')}</ul>`}
     h+='</article>';
@@ -302,7 +334,7 @@ function v4(){
 }
 function vAdmin(){
   const loc=iso=>{if(!iso)return'';const d=new Date(iso),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
-  return `<section><h2>Panel del organizador</h2><p class="sub">Solo tú ves esto. Las temáticas se eligen con «Elegir» en la pestaña Temáticas, los nominados con «Nominar» y los ganadores con «Coronar» en la Gala.</p>
+  return `<section><h2>Panel del organizador</h2><p class="sub">Solo tú ves esto. Las temáticas se eligen con «Elegir» en la pestaña Temáticas, los nominados con «Nominar» y los ganadores con «Coronar» en la Gala.</p>${advanceBox()}
   <form class="admin" data-form="cfg"><label>Fase activa<select id="a-phase">${PH.map(p=>`<option value="${p.n}" ${cfg.phase===p.n?'selected':''}>${p.t}</option>`).join('')}</select></label>
   ${PH.slice(0,3).map(p=>`<label>Cierre de «${p.t}»<input type="datetime-local" id="a-end${p.n}" value="${loc(cfg.ends&&cfg.ends[p.n])}"></label>`).join('')}
   <label>Nominados por categoría<input type="number" id="a-max" min="2" max="8" value="${maxN()}"></label>
@@ -325,7 +357,7 @@ function render(){
   const t=tab??cfg.phase;
   $('#steps').innerHTML=PH.map(p=>`<button class="step${t===p.n?' sel':''}${cfg.phase===p.n?' live':''}" data-tab="${p.n}" aria-current="${t===p.n}"><span class="st">${p.t}</span><span class="ss">${esc(stepStatus(p.n))}</span></button>`).join('')+(owner?`<button class="step${t==='admin'?' sel':''}" data-tab="admin"><span class="st">Organizador</span><span class="ss">Solo tú</span></button>`:'');
   const keep={},f=document.activeElement&&document.activeElement.id;
-  document.querySelectorAll('#view input[id]').forEach(i=>{if(i.type!=='file')keep[i.id]=i.value});
+  document.querySelectorAll('#view input[id],#view textarea[id]').forEach(i=>{if(i.type!=='file')keep[i.id]=i.value});
   $('#view').innerHTML=!me?vLogin():t==='admin'?vAdmin():t===1?v1():t===2?v2():t===3?v3():v4();
   for(const [id,v] of Object.entries(keep)){const i=document.getElementById(id);if(i&&v)i.value=v}
   if(f){const i=document.getElementById(f);if(i&&i.closest('#view'))i.focus()}
@@ -363,12 +395,21 @@ $('#view').addEventListener('click',e=>{
   else if(a==='tp'){const n=b.dataset.n;saveBallot(x=>{const l=x.noms[c]=x.noms[c]||[];const i=l.indexOf(n);if(i>=0)l.splice(i,1);else if(l.length<maxN()&&members().includes(n))l.push(n)})}
   else if(a==='dp'){const n=b.dataset.n,d=draft[c]=draft[c]||[],k=cfg.cats.find(k=>k.id===c);if(!k)return;const i=d.indexOf(n);if(i>=0)d.splice(i,1);else if(d.length<csize(k))d.push(n);
     if(d.length===csize(k)){const key=pairKey(d);draft[c]=[];const mine=(myB().noms[c]||[]);if(mine.some(v=>norm(v)===norm(key))){toast('Esa nominación ya la tienes.');render();return}saveBallot(x=>{const l=x.noms[c]=x.noms[c]||[];if(l.length<maxN())l.push(key)})}else render()}
+  else if(a==='mau'){msgAuthor[c]=msgAuthor[c]===b.dataset.n?'':b.dataset.n;render()}
+  else if(a==='vmsg')saveBallot(x=>{const l=x.noms[c]=x.noms[c]||[];const i=l.indexOf(id);if(i>=0)l.splice(i,1);else if(l.length<maxN())l.push(id)});
+  else if(a==='delmsg')saveBallot(x=>{x.msgs=x.msgs||{};x.msgs[c]=(x.msgs[c]||[]).filter(m=>m.id!==id);x.noms[c]=(x.noms[c]||[]).filter(v=>v!==id)});
+  else if(a==='nommsg'){const m=allMsgs(c).find(m=>m.id===id);if(m)saveCfg(x=>{const k=x.cats.find(k=>k.id===c);if(!k)return;k.nominees=k.nominees||[];if(k.nominees.length<(x.maxNoms||4)&&!k.nominees.some(n=>n.msgId===id))k.nominees.push({id:rid(),name:m.author||'',msg:m.text,msgId:id,photo:null})})}
+  else if(a==='advask'){advConfirm=true;render()}
+  else if(a==='advcancel'){advConfirm=false;render()}
+  else if(a==='advance'){advConfirm=false;const TOP=cfg.topThemes||15;const th=allThemes().map(t=>({...t,votes:themeVotes(t.id)})).sort((a,b)=>b.votes-a.votes||a.at-b.at);const mt=th.find(t=>/mensaje del ano/.test(norm(t.text)));const pick=th.filter(t=>t!==mt).slice(0,TOP);
+    saveCfg(x=>{const old={};for(const k of x.cats)old[k.id]=k;x.cats=pick.map(t=>old[t.id]||{id:t.id,name:t.text,type:guessType(t.text),size:2,nominees:[],winner:null,revealed:false});const mid=mt?mt.id:'mensaje-del-ano';x.cats.push(old[mid]?{...old[mid],type:'mensaje'}:{id:mid,name:mt?mt.text:'Mensaje del año',type:'mensaje',nominees:[],winner:null,revealed:false});x.phase=2;x.topThemes=TOP});tab=2;toast('Temáticas cerradas: ¡a nominar!')}
   else if(a==='an'){const n=b.dataset.n,k=cfg.cats.find(k=>k.id===c);if(!k)return;manOpen.add(c);if(ctype(k)==='persona'){addNominee(c,n);return}const d=adraft[c]=adraft[c]||[];const i=d.indexOf(n);if(i>=0)d.splice(i,1);else if(d.length<csize(k))d.push(n);if(d.length===csize(k)){adraft[c]=[];addNominee(c,d.join(' y '))}else render()}
   else if(a==='addgroup'){const k=cfg.cats.find(k=>k.id===c),d=draft[c]||[];if(!k||d.length!==csize(k))return;const key=pairKey(d);draft[c]=[];saveBallot(x=>{const l=x.noms[c]=x.noms[c]||[];if(l.length<maxN()&&!l.some(n=>norm(n)===norm(key)))l.push(key)})}
   else if(a==='metoo'){const n=b.dataset.n;saveBallot(x=>{const l=x.noms[c]=x.noms[c]||[];if(l.length<maxN()&&!l.some(v=>norm(v)===norm(n)))l.push(n)})}
 });
 $('#view').addEventListener('submit',e=>{
   e.preventDefault();const f=e.target,k=f.dataset.form,c=f.dataset.c,inp=f.querySelector('input'),val=inp?inp.value.trim():'';
+  if(k==='msg'){const ta=f.querySelector('textarea'),text=ta.value.trim(),au=msgAuthor[c];if(!text){toast('Escribe el mensaje.');return}if(!au||!members().includes(au)){toast('Elige quién envió el mensaje.');return}if(!isOpen(2))return;ta.value='';msgAuthor[c]='';saveBallot(x=>{x.msgs=x.msgs||{};const l=x.msgs[c]=x.msgs[c]||[];if(l.length<5)l.push({id:rid(),text:text.slice(0,500),author:au,at:Date.now()})});toast('Mensaje propuesto');return}
   if(k==='theme'){if(!val||!isOpen(1)||!me)return;inp.value='';saveProps(me,[...(props[me]&&props[me].items||[]),{id:rid(),text:val,at:Date.now()}])}
   else if(k==='nom'){if(!val)return;inp.value='';saveBallot(x=>{const a=x.noms[c]=x.noms[c]||[];if(a.length<maxN()&&!a.some(n=>norm(n)===norm(val)))a.push(val)})}
   else if(k==='nominee'){if(!val)return;inp.value='';addNominee(c,val)}
