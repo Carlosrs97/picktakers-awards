@@ -128,6 +128,12 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:10px;border
 footer{color:var(--mute);font-size:13px;text-align:center}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:600px){.hero-in{grid-template-columns:minmax(0,1fr) 92px;gap:12px}.theme{flex-wrap:wrap}.tact{width:100%;justify-content:space-between}.tally li{grid-template-columns:minmax(0,1fr) 48px 24px auto;gap:6px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.add{flex-wrap:wrap}.add .btn{flex:1}}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:12px;margin-top:14px}
+.pcard{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.pcard.ok{border-color:var(--gold2)}
+.pcard .big{border-radius:10px}
+.pcard .pc{font-size:12px;color:var(--mute);line-height:1.35}
+.pcard .btn{min-height:40px;padding:0 14px;display:inline-flex;align-items:center;cursor:pointer}
 </style></head><body>
 <header class="hero">
   <div class="band wrap hero-in" style="padding-bottom:0">
@@ -192,7 +198,7 @@ function queue(path,fn){const p=(chains[path]||Promise.resolve()).then(fn);chain
 function saveBallot(mut){if(!me)return;const b=myB();mut(b);ballots[me]=b;render();return queue('ballots/'+me,()=>put('ballots/'+me,b))}
 function saveCfg(mut){const c=JSON.parse(JSON.stringify(cfg));c.cats=c.cats||[];mut(c);cfg=c;render();return queue('admin/state',()=>put('admin/state',c))}
 function saveProps(uid,items){props[uid]={items};render();return queue('proposals/'+uid,()=>put('proposals/'+uid,{items}))}
-function photo(n,cls){const d=n.photo&&photos[n.photo];return d&&/^data:image\/(jpeg|png|webp);base64,/.test(d)?`<img class="${cls}" src="${esc(d)}" alt="">`:`<span class="${cls} ini">${esc(initials(n.name))}</span>`}
+function photo(n,cls){const pid=n.photo||(cfg.pphotos||{})[fix(n.name||'')],d=pid&&photos[pid];return d&&/^data:image\/(jpeg|png|webp);base64,/.test(d)?`<img class="${cls}" src="${esc(d)}" alt="">`:`<span class="${cls} ini">${esc(initials(n.name))}</span>`}
 function closedMsg(p){if(cfg.phase<p)return'Esta fase aún no ha empezado (vista previa del organizador).';if(cfg.phase>p)return'Fase cerrada. Así quedó.';return'Se acabó el plazo. El organizador pasará a la siguiente fase en breve.'}
 const noWrite=()=>`<div class="warn">Inicia sesión con Google para participar.</div>`;
 const locked=p=>`<section><h2>${PH[p-1].t}</h2><div class="empty">Esta fase aún no ha empezado. ${p===2?'Primero cerramos las temáticas.':p===3?'Primero elegimos a los nominados.':'Los ganadores se revelan en la gala.'}</div></section>`;
@@ -266,8 +272,8 @@ function msgVotes(cid,mid){let n=0;for(const b of Object.values(ballots))if((b.n
 function bubble(text,author){return `<div class="bub"><p>${esc(text)}</p><span>— ${esc(fix(author||''))}</span></div>`}
 function msgCat(c,b,mx,open){
   const mine=b.noms[c.id]||[],off=c.nominees||[],ms=members(),au=msgAuthor[c.id]||'',myCount=(b.msgs&&b.msgs[c.id]||[]).length;
-  const oc=owner&&showCounts,list=allMsgs(c.id).map(m=>({...m,votes:oc?msgVotes(c.id,m.id):0})).sort((a,b)=>oc?(b.votes-a.votes||a.at-b.at):a.at-b.at);
-  let h=`<article class="cat wide-cat"><h3>${esc(c.name)}</h3><p class="ctag">Propón un mensaje que alguien del grupo haya enviado, di quién lo escribió y vota hasta ${mx} de los propuestos. Los votos son secretos: los ${mx} más votados pasan a la final.</p>`;
+  const oc=(owner&&showCounts)||!!cfg.publicTally,list=allMsgs(c.id).map(m=>({...m,votes:oc?msgVotes(c.id,m.id):0})).sort((a,b)=>oc?(b.votes-a.votes||a.at-b.at):a.at-b.at);
+  let h=`<article class="cat wide-cat"><h3>${esc(c.name)}</h3><p class="ctag">Propón un mensaje que alguien del grupo haya enviado, di quién lo escribió y vota hasta ${mx} de los propuestos. ${cfg.publicTally?'Los votos son públicos':'Los votos son secretos'}: los ${mx} más votados pasan a la final.</p>`;
   if(open&&canWrite){
     h+=myCount<5?`<form class="msgform" data-form="msg" data-c="${esc(c.id)}"><textarea id="msg-${esc(c.id)}" rows="3" maxlength="500" placeholder="Copia aquí el mensaje tal cual"></textarea><p class="meta">¿Quién lo envió? ${au?`<b>${esc(au)}</b>`:'Toca su nombre'}</p><div class="people">${ms.map(m=>`<button type="button" class="pp${au===m?' on':''}" data-act="mau" data-c="${esc(c.id)}" data-n="${esc(m)}" aria-pressed="${au===m}">${esc(m)}</button>`).join('')}</div><button class="btn gold addg">Proponer mensaje</button></form>`:'<p class="meta">Ya has propuesto 5 mensajes.</p>';
     h+=`<p class="lbl">Tus votos: ${mine.length}/${mx}</p>`;
@@ -285,9 +291,10 @@ function advanceBox(){
 function v2(){
   if(cfg.phase<2&&!owner)return locked(2);
   const open=isOpen(2),b=myB(),mx=maxN();
-  let h=`<section><h2>Nominados</h2><p class="sub">${open?`Nomina hasta ${mx} por categoría, solo entre la gente del grupo. En las de vídeos describe cuál es y en «Mensaje del año» propón y vota mensajes. Los ${mx} más repetidos pasan a la votación final. El recuento es secreto.`:closedMsg(2)}</p>`;
+  let h=`<section><h2>Nominados</h2><p class="sub">${open?`Nomina hasta ${mx} por categoría, solo entre la gente del grupo. En las de vídeos describe cuál es y en «Mensaje del año» propón y vota mensajes. Los ${mx} más repetidos pasan a la votación final. ${cfg.publicTally?'El recuento es público: todos podéis ver cuántos votos lleva cada uno.':'El recuento es secreto.'}`:closedMsg(2)}</p>`;
   if(open&&!canWrite)h+=noWrite();
-  if(owner)h+=`<div class="rule"><strong>Recuento ${showCounts?'visible':'oculto'}</strong> · ${showCounts?'Solo tú lo ves. Ocúltalo si vas a enseñar la pantalla.':'Nadie ve los votos. Muéstralo solo cuando vayas a elegir a los nominados.'} <button class="btn" data-act="togcounts" style="margin-left:6px">${showCounts?'Ocultar recuento':'Ver recuento'}</button></div>`;
+  if(owner)h+=`<div class="rule"><strong>Recuento para el grupo: ${cfg.publicTally?'público':'secreto'}</strong> · ${cfg.publicTally?'Todos ven los votos de cada nominación.':'Solo tú puedes verlo.'} <button class="btn${cfg.publicTally?'':' gold'}" data-act="togpublic" style="margin-left:6px">${cfg.publicTally?'Volver a ocultarlo':'Hacerlo público'}</button></div>`;
+  if(owner&&!cfg.publicTally)h+=`<div class="rule"><strong>Recuento ${showCounts?'visible':'oculto'}</strong> · ${showCounts?'Solo tú lo ves. Ocúltalo si vas a enseñar la pantalla.':'Nadie ve los votos. Muéstralo solo cuando vayas a elegir a los nominados.'} <button class="btn" data-act="togcounts" style="margin-left:6px">${showCounts?'Ocultar recuento':'Ver recuento'}</button></div>`;
   if(!cfg.cats.length)return h+`<div class="empty">Aún no hay categorías elegidas.</div></section>`;
   h+=`<datalist id="members">${members().map(n=>`<option value="${esc(n)}">`).join('')}</datalist><div class="cats">`;
   for(const c of cfg.cats){
@@ -295,11 +302,12 @@ function v2(){
     const t=ctype(c),mine=b.noms[c.id]||[],tl=nomTally(c.id),off=c.nominees||[];
     h+=`<article class="cat"><h3>${esc(c.name)}</h3><p class="ctag">${esc(t==='grupo'?`${csize(c)} personas por nominación`:TYPES[t])}</p>`;
     if(open&&canWrite)h+=nomPicker(c,mine,mx,open);
-    if(!(owner&&showCounts)){
+    const see=(owner&&showCounts)||!!cfg.publicTally;
+    if(!see){
       if(t==='contenido'&&tl.length)h+=`<span class="lbl">Propuestas del grupo</span><ul class="tally plain">${[...tl].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>{const isOff=off.some(o=>norm(o.name)===norm(x.name)),have=mine.some(n=>norm(n)===norm(x.name));return `<li><span>${esc(x.name)}${isOff?'<span class="badge">Nominado</span>':''}</span>${open&&canWrite&&!have&&mine.length<mx?`<button class="link gold-t" data-act="metoo" data-c="${esc(c.id)}" data-n="${esc(x.name)}">Yo también</button>`:'<span></span>'}</li>`}).join('')}</ul>`;
       else if(t!=='contenido')h+=`<p class="meta">El recuento es secreto: solo se verán los nominados finales.</p>`;
     }
-    else if(tl.length){const top=tl[0].count;h+=`<span class="lbl">Recuento (solo tú)</span><ul class="tally">${tl.slice(0,10).map((x,i)=>{const isOff=off.some(o=>norm(o.name)===norm(x.name)),have=mine.some(n=>norm(n)===norm(x.name));let act='<span></span>';if(owner&&!isOff&&off.length<mx)act=`<button class="link gold-t" data-act="addnominee" data-c="${esc(c.id)}" data-n="${esc(x.name)}">Nominar</button>`;else if(t==='contenido'&&open&&canWrite&&!have&&mine.length<mx)act=`<button class="link gold-t" data-act="metoo" data-c="${esc(c.id)}" data-n="${esc(x.name)}">Yo también</button>`;return `<li class="${i<mx?'top':''}"><span>${esc(x.name)}${isOff?'<span class="badge">Nominado</span>':''}</span><div class="bar"><i style="width:${x.count/top*100}%"></i></div><b>${x.count}</b>${act}</li>`}).join('')}</ul>`}
+    else if(tl.length){const top=tl[0].count;h+=`<span class="lbl">${cfg.publicTally?'Recuento del grupo':'Recuento (solo tú)'}</span><ul class="tally">${tl.slice(0,10).map((x,i)=>{const isOff=off.some(o=>norm(o.name)===norm(x.name)),have=mine.some(n=>norm(n)===norm(x.name));let act='<span></span>';if(owner&&!isOff&&off.length<mx)act=`<button class="link gold-t" data-act="addnominee" data-c="${esc(c.id)}" data-n="${esc(x.name)}">Nominar</button>`;else if(t==='contenido'&&open&&canWrite&&!have&&mine.length<mx)act=`<button class="link gold-t" data-act="metoo" data-c="${esc(c.id)}" data-n="${esc(x.name)}">Yo también</button>`;return `<li class="${i<mx?'top':''}"><span>${esc(x.name)}${isOff?'<span class="badge">Nominado</span>':''}</span><div class="bar"><i style="width:${x.count/top*100}%"></i></div><b>${x.count}</b>${act}</li>`}).join('')}</ul>`}
     else if(owner)h+='<p class="meta">Sin nominaciones todavía.</p>';
     if(off.length||owner)h+=nomineesBlock(c);
     h+='</article>';
@@ -340,6 +348,23 @@ function v4(){
   }
   return h+'</div></section>';
 }
+function vPhotos(){
+  const pp=cfg.pphotos||{},people={},groups=[];
+  for(const c of cfg.cats){const t=ctype(c);for(const n of (c.nominees||[])){
+    if(t==='persona'){const k=fix(n.name);(people[k]||(people[k]=[])).push(c.name)}
+    else if(t==='grupo')groups.push({c,n})}}
+  const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'es'));
+  const done=names.filter(k=>pp[k]&&photos[pp[k]]).length,gdone=groups.filter(g=>g.n.photo&&photos[g.n.photo]).length;
+  const up=(lbl,attrs)=>`<label class="btn${lbl==='Subir foto'?' gold':''}">${lbl}<input type="file" accept="image/*" hidden ${attrs}></label>`;
+  let h=`<section><h2>Fotos de los nominados</h2><p class="sub">Solo tú ves esto. Sube una foto por persona y saldrá en todas sus nominaciones. Si en alguna categoría quieres otra foto distinta, cámbiala con «Foto» en ese nominado dentro de la pestaña Nominados.</p>`;
+  h+=`<h3 class="h3">Personas · ${done}/${names.length} con foto</h3>`;
+  if(!names.length)h+='<div class="empty">Todavía no hay nominados oficiales.</div>';
+  else h+='<div class="pgrid">'+names.map(k=>{const has=!!(pp[k]&&photos[pp[k]]);return `<div class="pcard${has?' ok':''}">${photo({name:k,photo:pp[k]||null},'big')}<span class="nn">${esc(k)}</span><span class="pc">${esc(people[k].join(' · '))}</span>${up(has?'Cambiar foto':'Subir foto',`data-act="pphoto" data-n="${esc(k)}"`)}</div>`}).join('')+'</div>';
+  if(groups.length){
+    h+=`<h3 class="h3">Parejas y grupos · ${gdone}/${groups.length} con foto</h3><p class="meta">Aquí va una foto de todos juntos.</p><div class="pgrid">`+groups.map(({c,n})=>{const has=!!(n.photo&&photos[n.photo]);return `<div class="pcard${has?' ok':''}">${photo(n,'big')}<span class="nn">${esc(n.name)}</span><span class="pc">${esc(c.name)}</span>${up(has?'Cambiar foto':'Subir foto',`data-act="photo" data-c="${esc(c.id)}" data-id="${esc(n.id)}"`)}</div>`}).join('')+'</div>';
+  }
+  return h+'</section>';
+}
 function vAdmin(){
   const loc=iso=>{if(!iso)return'';const d=new Date(iso),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
   return `<section><h2>Panel del organizador</h2><p class="sub">Solo tú ves esto. Las temáticas se eligen con «Elegir» en la pestaña Temáticas, los nominados con «Nominar» y los ganadores con «Coronar» en la Gala.</p>${advanceBox()}
@@ -363,10 +388,10 @@ function renderWho(){const w=$('#who');if(!authUser){w.textContent='';return}w.i
 function stepStatus(p){if(p===4)return cfg.phase===4?'En directo':'Final';if(cfg.phase>p)return'Cerrada';if(cfg.phase<p)return'Próximamente';const e=endOf(p);if(e&&Date.now()>=e)return'Plazo terminado';return e?'Cierra '+fmtD.format(e):'Abierta'}
 function render(){
   const t=tab??cfg.phase;
-  $('#steps').innerHTML=PH.map(p=>`<button class="step${t===p.n?' sel':''}${cfg.phase===p.n?' live':''}" data-tab="${p.n}" aria-current="${t===p.n}"><span class="st">${p.t}</span><span class="ss">${esc(stepStatus(p.n))}</span></button>`).join('')+(owner?`<button class="step${t==='admin'?' sel':''}" data-tab="admin"><span class="st">Organizador</span><span class="ss">Solo tú</span></button>`:'');
+  $('#steps').innerHTML=PH.map(p=>`<button class="step${t===p.n?' sel':''}${cfg.phase===p.n?' live':''}" data-tab="${p.n}" aria-current="${t===p.n}"><span class="st">${p.t}</span><span class="ss">${esc(stepStatus(p.n))}</span></button>`).join('')+(owner?`<button class="step${t==='fotos'?' sel':''}" data-tab="fotos"><span class="st">Fotos</span><span class="ss">Solo tú</span></button><button class="step${t==='admin'?' sel':''}" data-tab="admin"><span class="st">Organizador</span><span class="ss">Solo tú</span></button>`:'');
   const keep={},f=document.activeElement&&document.activeElement.id;
   document.querySelectorAll('#view input[id],#view textarea[id]').forEach(i=>{if(i.type!=='file')keep[i.id]=i.value});
-  $('#view').innerHTML=!me?vLogin():t==='admin'?vAdmin():t===1?v1():t===2?v2():t===3?v3():v4();
+  $('#view').innerHTML=!me?vLogin():t==='admin'?vAdmin():t==='fotos'?(owner?vPhotos():v2()):t===1?v1():t===2?v2():t===3?v3():v4();
   for(const [id,v] of Object.entries(keep)){const i=document.getElementById(id);if(i&&v)i.value=v}
   if(f){const i=document.getElementById(f);if(i&&i.closest('#view'))i.focus()}
   tick();
@@ -386,7 +411,7 @@ function addNominee(cid,raw){const c=cfg.cats.find(k=>k.id===cid);if(!c)return;l
   saveCfg(x=>{const k=x.cats.find(k=>k.id===cid);if(!k)return;k.nominees=k.nominees||[];if(k.nominees.length<(x.maxNoms||4)&&!k.nominees.some(n=>norm(n.name)===norm(name)))k.nominees.push({id:rid(),name,photo:null,media:null})})}
 async function toData(f){const bm=await createImageBitmap(f),s=Math.min(1,560/Math.max(bm.width,bm.height)),cv=document.createElement('canvas');cv.width=Math.round(bm.width*s);cv.height=Math.round(bm.height*s);cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.82)}
 
-$('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab==='admin'?'admin':+b.dataset.tab;render()});
+$('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab==='admin'||b.dataset.tab==='fotos'?b.dataset.tab:+b.dataset.tab;render()});
 $('#view').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT'||b.disabled)return;
   const a=b.dataset.act,id=b.dataset.id,c=b.dataset.c;
@@ -408,6 +433,7 @@ $('#view').addEventListener('click',e=>{
   else if(a==='delmsg')saveBallot(x=>{x.msgs=x.msgs||{};x.msgs[c]=(x.msgs[c]||[]).filter(m=>m.id!==id);x.noms[c]=(x.noms[c]||[]).filter(v=>v!==id)});
   else if(a==='nommsg'){const m=allMsgs(c).find(m=>m.id===id);if(m)saveCfg(x=>{const k=x.cats.find(k=>k.id===c);if(!k)return;k.nominees=k.nominees||[];if(k.nominees.length<(x.maxNoms||4)&&!k.nominees.some(n=>n.msgId===id))k.nominees.push({id:rid(),name:m.author||'',msg:m.text,msgId:id,photo:null})})}
   else if(a==='togcounts'){showCounts=!showCounts;render()}
+  else if(a==='togpublic'){if(owner)saveCfg(x=>{x.publicTally=!x.publicTally})}
   else if(a==='advask'){advConfirm=true;render()}
   else if(a==='advcancel'){advConfirm=false;render()}
   else if(a==='advance'){advConfirm=false;const TOP=cfg.topThemes||15;const th=allThemes().map(t=>({...t,votes:themeVotes(t.id)})).sort((a,b)=>b.votes-a.votes||a.at-b.at);const mt=th.find(t=>/mensaje del ano/.test(norm(t.text)));const pick=th.filter(t=>t!==mt).slice(0,TOP);
@@ -430,9 +456,9 @@ $('#view').addEventListener('submit',e=>{
 $('#view').addEventListener('toggle',e=>{const d=e.target;if(d.classList&&d.classList.contains('manual')){if(d.open)manOpen.add(d.dataset.c);else manOpen.delete(d.dataset.c)}},true);
 $('#view').addEventListener('change',e=>{const el=e.target,a=el.dataset.act;if(a!=='ctype'&&a!=='csize')return;const i=+el.dataset.i;saveCfg(x=>{const k=x.cats[i];if(!k)return;if(a==='ctype'){k.type=el.value;if(el.value==='grupo'&&!k.size)k.size=2}else k.size=Math.max(2,Math.min(6,+el.value||2))})});
 $('#view').addEventListener('change',async e=>{
-  const i=e.target;if(i.dataset.act!=='photo'||!i.files||!i.files[0]||!owner)return;
+  const i=e.target;if((i.dataset.act!=='photo'&&i.dataset.act!=='pphoto')||!i.files||!i.files[0]||!owner)return;
   toast('Subiendo foto…');
-  try{const d=await toData(i.files[0]);if(d.length>700000){toast('La foto es demasiado grande.');return}const pid=rid();await put('photos/'+pid,{d});saveCfg(x=>{const k=x.cats.find(k=>k.id===i.dataset.c),n=k&&k.nominees.find(n=>n.id===i.dataset.id);if(n)n.photo=pid});toast('Foto lista')}
+  try{const d=await toData(i.files[0]);if(d.length>700000){toast('La foto es demasiado grande.');return}const pid=rid();await put('photos/'+pid,{d});saveCfg(x=>{if(i.dataset.act==='pphoto'){x.pphotos=x.pphotos||{};x.pphotos[i.dataset.n]=pid;return}const k=x.cats.find(k=>k.id===i.dataset.c),n=k&&k.nominees.find(n=>n.id===i.dataset.id);if(n)n.photo=pid});toast('Foto lista')}
   catch(err){toast(err&&err.code==='permission-denied'?'Solo el organizador puede subir fotos.':'No se pudo subir la foto.')}
 });
 setInterval(tick,1000);
