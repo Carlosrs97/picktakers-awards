@@ -356,12 +356,13 @@ function vPhotos(){
   const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'es'));
   const done=names.filter(k=>pp[k]&&photos[pp[k]]).length,gdone=groups.filter(g=>g.n.photo&&photos[g.n.photo]).length;
   const up=(lbl,attrs)=>`<label class="btn${lbl==='Subir foto'?' gold':''}">${lbl}<input type="file" accept="image/*" hidden ${attrs}></label>`;
-  let h=`<section><h2>Fotos de los nominados</h2><p class="sub">Solo tú ves esto. Sube una foto por persona y saldrá en todas sus nominaciones. Si en alguna categoría quieres otra foto distinta, cámbiala con «Foto» en ese nominado dentro de la pestaña Nominados.</p>`;
-  h+=`<h3 class="h3">Personas · ${done}/${names.length} con foto</h3>`;
+  let h=`<section><h2>Nominados oficiales</h2><p class="sub">${owner?'Todos ven esta página; solo tú ves los botones de subir. Sube una foto por persona y saldrá en todas sus nominaciones. Si en alguna categoría quieres otra foto distinta, cámbiala con «Foto» en ese nominado dentro de la pestaña Nominados.':'Estos son los nominados de cada uno y las categorías en las que están.'}</p>`;
+  h+=`<h3 class="h3">Personas${owner?` · ${done}/${names.length} con foto`:` · ${names.length}`}</h3>`;
+  const cnt=k=>`<span class="pc"><b>${people[k].length} ${people[k].length===1?'nominación':'nominaciones'}</b></span>`;
   if(!names.length)h+='<div class="empty">Todavía no hay nominados oficiales.</div>';
-  else h+='<div class="pgrid">'+names.map(k=>{const has=!!(pp[k]&&photos[pp[k]]);return `<div class="pcard${has?' ok':''}">${photo({name:k,photo:pp[k]||null},'big')}<span class="nn">${esc(k)}</span><span class="pc">${esc(people[k].join(' · '))}</span>${up(has?'Cambiar foto':'Subir foto',`data-act="pphoto" data-n="${esc(k)}"`)}</div>`}).join('')+'</div>';
+  else h+='<div class="pgrid">'+names.map(k=>{const has=!!(pp[k]&&photos[pp[k]]);return `<div class="pcard${has&&owner?' ok':''}">${photo({name:k,photo:pp[k]||null},'big')}<span class="nn">${esc(k)}</span>${cnt(k)}<span class="pc">${esc(people[k].join(' · '))}</span>${owner?up(has?'Cambiar foto':'Subir foto',`data-act="pphoto" data-n="${esc(k)}"`):''}</div>`}).join('')+'</div>';
   if(groups.length){
-    h+=`<h3 class="h3">Parejas y grupos · ${gdone}/${groups.length} con foto</h3><p class="meta">Aquí va una foto de todos juntos.</p><div class="pgrid">`+groups.map(({c,n})=>{const has=!!(n.photo&&photos[n.photo]);return `<div class="pcard${has?' ok':''}">${photo(n,'big')}<span class="nn">${esc(n.name)}</span><span class="pc">${esc(c.name)}</span>${up(has?'Cambiar foto':'Subir foto',`data-act="photo" data-c="${esc(c.id)}" data-id="${esc(n.id)}"`)}</div>`}).join('')+'</div>';
+    h+=`<h3 class="h3">Parejas y grupos${owner?` · ${gdone}/${groups.length} con foto`:''}</h3>${owner?'<p class="meta">Aquí va una foto de todos juntos.</p>':''}<div class="pgrid">`+groups.map(({c,n})=>{const has=!!(n.photo&&photos[n.photo]);return `<div class="pcard${has&&owner?' ok':''}">${photo(n,'big')}<span class="nn">${esc(n.name)}</span><span class="pc">${esc(c.name)}</span>${owner?up(has?'Cambiar foto':'Subir foto',`data-act="photo" data-c="${esc(c.id)}" data-id="${esc(n.id)}"`):''}</div>`}).join('')+'</div>';
   }
   return h+'</section>';
 }
@@ -388,10 +389,10 @@ function renderWho(){const w=$('#who');if(!authUser){w.textContent='';return}w.i
 function stepStatus(p){if(p===4)return cfg.phase===4?'En directo':'Final';if(cfg.phase>p)return'Cerrada';if(cfg.phase<p)return'Próximamente';const e=endOf(p);if(e&&Date.now()>=e)return'Plazo terminado';return e?'Cierra '+fmtD.format(e):'Abierta'}
 function render(){
   const t=tab??cfg.phase;
-  $('#steps').innerHTML=PH.map(p=>`<button class="step${t===p.n?' sel':''}${cfg.phase===p.n?' live':''}" data-tab="${p.n}" aria-current="${t===p.n}"><span class="st">${p.t}</span><span class="ss">${esc(stepStatus(p.n))}</span></button>`).join('')+(owner?`<button class="step${t==='fotos'?' sel':''}" data-tab="fotos"><span class="st">Fotos</span><span class="ss">Solo tú</span></button><button class="step${t==='admin'?' sel':''}" data-tab="admin"><span class="st">Organizador</span><span class="ss">Solo tú</span></button>`:'');
+  $('#steps').innerHTML=PH.map(p=>`<button class="step${t===p.n?' sel':''}${cfg.phase===p.n?' live':''}" data-tab="${p.n}" aria-current="${t===p.n}"><span class="st">${p.t}</span><span class="ss">${esc(stepStatus(p.n))}</span></button>`).join('')+`<button class="step${t==='fotos'?' sel':''}" data-tab="fotos"><span class="st">Nominados oficiales</span><span class="ss">${owner?'Sube las fotos':'Fotos y categorías'}</span></button>`+(owner?`<button class="step${t==='admin'?' sel':''}" data-tab="admin"><span class="st">Organizador</span><span class="ss">Solo tú</span></button>`:'');
   const keep={},f=document.activeElement&&document.activeElement.id;
   document.querySelectorAll('#view input[id],#view textarea[id]').forEach(i=>{if(i.type!=='file')keep[i.id]=i.value});
-  $('#view').innerHTML=!me?vLogin():t==='admin'?vAdmin():t==='fotos'?(owner?vPhotos():v2()):t===1?v1():t===2?v2():t===3?v3():v4();
+  $('#view').innerHTML=!me?vLogin():t==='admin'?vAdmin():t==='fotos'?vPhotos():t===1?v1():t===2?v2():t===3?v3():v4();
   for(const [id,v] of Object.entries(keep)){const i=document.getElementById(id);if(i&&v)i.value=v}
   if(f){const i=document.getElementById(f);if(i&&i.closest('#view'))i.focus()}
   tick();
