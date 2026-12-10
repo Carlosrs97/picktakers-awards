@@ -360,7 +360,10 @@ function vPhotos(){
   h+=`<h3 class="h3">Personas${owner?` · ${done}/${names.length} con foto`:` · ${names.length}`}</h3>`;
   const cnt=k=>`<span class="pc"><b>${people[k].length} ${people[k].length===1?'nominación':'nominaciones'}</b></span>`;
   if(!names.length)h+='<div class="empty">Todavía no hay nominados oficiales.</div>';
-  else h+='<div class="pgrid">'+names.map(k=>{const has=!!(pp[k]&&photos[pp[k]]);return `<div class="pcard${has&&owner?' ok':''}">${photo({name:k,photo:pp[k]||null},'big')}<span class="nn">${esc(k)}</span>${cnt(k)}<span class="pc">${esc(people[k].join(' · '))}</span>${owner?up(has?'Cambiar foto':'Subir foto',`data-act="pphoto" data-n="${esc(k)}"`):''}</div>`}).join('')+'</div>';
+  const rest=members().filter(m=>!people[m]).sort((a,b)=>a.localeCompare(b,'es'));
+  const pcard=k=>{const has=!!(pp[k]&&photos[pp[k]]),l=people[k]||[];return `<div class="pcard${has&&owner?' ok':''}">${photo({name:k,photo:pp[k]||null},'big')}<span class="nn">${esc(k)}</span>${l.length?`${cnt(k)}<span class="pc">${esc(l.join(' · '))}</span>`:'<span class="pc">Sin nominaciones</span>'}${owner?up(has?'Cambiar foto':'Subir foto',`data-act="pphoto" data-n="${esc(k)}"`):''}</div>`};
+  if(names.length)h+='<div class="pgrid">'+names.map(pcard).join('')+'</div>';
+  if(rest.length){const rdone=rest.filter(k=>pp[k]&&photos[pp[k]]).length;h+=`<h3 class="h3">Sin nominaciones${owner?` · ${rdone}/${rest.length} con foto`:` · ${rest.length}`}</h3><div class="pgrid">${rest.map(pcard).join('')}</div>`}
   if(groups.length){
     h+=`<h3 class="h3">Parejas y grupos${owner?` · ${gdone}/${groups.length} con foto`:''}</h3>${owner?'<p class="meta">Aquí va una foto de todos juntos.</p>':''}<div class="pgrid">`+groups.map(({c,n})=>{const has=!!(n.photo&&photos[n.photo]);return `<div class="pcard${has&&owner?' ok':''}">${photo(n,'big')}<span class="nn">${esc(n.name)}</span><span class="pc">${esc(c.name)}</span>${owner?up(has?'Cambiar foto':'Subir foto',`data-act="photo" data-c="${esc(c.id)}" data-id="${esc(n.id)}"`):''}</div>`}).join('')+'</div>';
   }
