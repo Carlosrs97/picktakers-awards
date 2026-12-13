@@ -187,6 +187,8 @@ footer{color:var(--mute);font-size:13px;text-align:center}
 @media(max-width:600px){.fv-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.fv-cards.wide{grid-template-columns:minmax(0,1fr)}}
 .fv-stage:not(.anim) .fv-n,.fv-stage:not(.anim) .fv-cat,.fv-stage:not(.anim) .fv-ask,.fv-stage:not(.anim) .fv-card{animation:none}
 @media(prefers-reduced-motion:reduce){.fv-h,.beams i,.fv-card,.fv-n,.fv-cat,.fv-ask{animation:none!important}}
+.vchart{width:100%;height:auto;display:block;margin-top:8px;background:#12060c;border-radius:10px}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:14px}.lg span{display:inline-flex;align-items:center;gap:6px}.lg i{width:12px;height:12px;border-radius:3px;display:inline-block}.lg b{color:var(--gold)}
 </style></head><body>
 <header class="hero">
   <div class="band wrap hero-in" style="padding-bottom:0">
@@ -246,7 +248,7 @@ function themeVotes(tid){let c=0;for(const b of Object.values(ballots))if(b.them
 function nomTally(cid){const m={};for(const b of Object.values(ballots))for(const raw of (b.noms&&b.noms[cid]||[])){const pp=parsePeople(raw),n=pp?(pp.length>1?pairKey(pp):pp[0]):raw,k=norm(n);if(!k)continue;(m[k]||(m[k]={name:n,count:0})).count++}return Object.values(m).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name))}
 function pickTally(cid){const m={};for(const b of Object.values(finals)){const p=b.picks&&b.picks[cid];if(p)m[p]=(m[p]||0)+1}return m}
 const myPicks=()=>JSON.parse(JSON.stringify((finals[me]&&finals[me].picks)||{}));
-function savePick(c,id){if(!me||!myM)return;const p=myPicks();p[c]=id;finals[me]={picks:p,at:Date.now()};render();return queue('finals/'+me,()=>put('finals/'+me,{picks:p,at:Date.now()}))}
+function savePick(c,id){if(!me||!myM)return;const p=myPicks(),tm={...((finals[me]&&finals[me].times)||{})},now=Date.now();p[c]=id;tm[c]=now;finals[me]={picks:p,times:tm,at:now};render();return queue('finals/'+me,()=>put('finals/'+me,{picks:p,times:tm,at:now}))}
 const myB=()=>{const b=JSON.parse(JSON.stringify(ballots[me]||{}));b.themes=b.themes||{};b.noms=b.noms||{};b.picks=b.picks||{};return b};
 function errText(e){const c=e&&e.code;if(c==='permission-denied')return'No tienes permiso para hacer eso.';if(c==='resource-exhausted')return'Se ha superado el límite gratuito de hoy.';return'No se pudo guardar. Inténtalo otra vez.'}
 function queue(path,fn){const p=(chains[path]||Promise.resolve()).then(fn);chains[path]=p.catch(()=>{});return p.catch(e=>toast(errText(e)))}
@@ -265,6 +267,31 @@ function vWho(){
   if(claimSel)h+=`<div class="rule"><strong>¿Seguro que eres ${esc(fix(claimSel))}?</strong> Tu cuenta ${esc((authUser&&authUser.email)||'')} quedará vinculada a ${esc(fix(claimSel))} para siempre. <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" data-act="claim">Sí, soy ${esc(fix(claimSel))}</button><button class="btn" data-act="cnone">Cancelar</button></div></div>`;
   if(Object.keys(claims).length)h+=`<p class="meta" style="margin-top:18px">Ya vinculados: ${Object.keys(claims).map(m=>esc(fix(m))).join(', ')}.</p>`;
   return h+'</section>';
+}
+
+const SERIES=['#f2c14e','#e0607a','#5fb3c9','#b9e4a0','#c9a2f0','#fbefe7','#f0915a','#7fa8ff'];
+function nomLabel(c,n){return ctype(c)==='mensaje'?'«'+String(n.msg||'').slice(0,26)+(String(n.msg||'').length>26?'…':'')+'» '+n.name:n.name}
+function voteEvents(c){const ev=[];for(const f of Object.values(finals)){const p=f&&f.picks&&f.picks[c.id];if(!p)continue;ev.push({t:(f.times&&f.times[c.id])||f.at||0,n:p})}return ev.sort((a,b)=>a.t-b.t)}
+function chartSvg(c,big){
+  const ev=voteEvents(c),W=big?760:560,H=big?280:220,L=34,R=10,T=12,B=28,noms=c.nominees||[];
+  if(!ev.length)return '<p class="meta">Todavía no hay votos en esta categoría.</p>';
+  const now=Date.now(),t0=Math.min(cfg.openedAt||ev[0].t,ev[0].t)-60e3,t1=Math.max(now,ev[ev.length-1].t+60e3);
+  const cnt={};noms.forEach(n=>cnt[n.id]=0);const pts={};noms.forEach(n=>pts[n.id]=[[t0,0]]);
+  for(const e of ev){if(!(e.n in cnt))continue;pts[e.n].push([e.t,cnt[e.n]]);cnt[e.n]++;pts[e.n].push([e.t,cnt[e.n]])}
+  noms.forEach(n=>pts[n.id].push([t1,cnt[n.id]]));
+  const mx=Math.max(1,...Object.values(cnt)),X=t=>L+(t-t0)/(t1-t0)*(W-L-R),Y=v=>T+(1-v/mx)*(H-T-B);
+  const f=new Intl.DateTimeFormat('es-ES',(t1-t0)>36e5*20?{weekday:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}:{hour:'2-digit',minute:'2-digit'});
+  let g='';for(let v=0;v<=mx;v+=Math.max(1,Math.ceil(mx/4)))g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#43202d"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" fill="#c8a7b0" font-size="11">${v}</text>`;
+  g+=`<text x="${L}" y="${H-8}" fill="#c8a7b0" font-size="11">${esc(f.format(t0))}</text><text x="${W-R}" y="${H-8}" text-anchor="end" fill="#c8a7b0" font-size="11">${esc(f.format(t1))}</text>`;
+  const ordered=[...noms].sort((a,b)=>cnt[b.id]-cnt[a.id]);
+  const lines=noms.map((n,i)=>`<path d="${pts[n.id].map((p,k)=>(k?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="${SERIES[i%SERIES.length]}" stroke-width="3" stroke-linejoin="round"/>`).join('');
+  const legend='<div class="lg">'+ordered.map(n=>`<span><i style="background:${SERIES[noms.indexOf(n)%SERIES.length]}"></i>${esc(nomLabel(c,n))} <b>${cnt[n.id]}</b></span>`).join('')+'</div>';
+  return `<svg viewBox="0 0 ${W} ${H}" class="vchart" role="img" aria-label="Evolución de votos de ${esc(c.name)}">${g}${lines}</svg>${legend}`;
+}
+function vCharts(){
+  if(!owner)return v3();
+  const cats=cfg.cats.filter(c=>(c.nominees||[]).length),voters=Object.values(finals).filter(f=>f&&f.picks&&Object.keys(f.picks).length).length;
+  return `<section><h2>Gráficas de la votación</h2><p class="sub">Solo tú ves esta página. Cada línea es un nominado y sube cuando alguien le vota; si alguien cambia su voto, cuenta en el momento del cambio. ${voters} ${voters===1?'persona ha':'personas han'} votado.</p><div class="cats wide">${cats.map(c=>`<article class="cat"><h3>${esc(c.name)}</h3>${chartSvg(c)}</article>`).join('')}</div></section>`;
 }
 function claimsAdmin(){
   const ent=Object.entries(claims).sort((a,b)=>a[0].localeCompare(b[0],'es')),miss=rawMembers().filter(m=>!claims[m]);
@@ -402,7 +429,7 @@ function v3(){
       if(ct==='mensaje')return `<button class="${cls} msg-c" ${st} data-act="pk" data-c="${esc(c.id)}" data-id="${esc(n.id)}" ${dis} aria-pressed="${on}">${badge}${bubble(n.msg,n.name)}</button>`;
       if(ct==='contenido')return `<div class="${cls} cont-c" ${st}>${badge}${n.media?mediaHtml(n.media):'<div class="nomedia">Sin archivo</div>'}<span class="fv-name">${esc(n.name)}</span><button class="btn${on?' gold':''}" data-act="pk" data-c="${esc(c.id)}" data-id="${esc(n.id)}" ${dis} aria-pressed="${on}">${on?'Tu voto':'Votar'}</button></div>`;
       return `<button class="${cls}" ${st} data-act="pk" data-c="${esc(c.id)}" data-id="${esc(n.id)}" ${dis} aria-pressed="${on}">${badge}${photo(n,'fv-ph')}<span class="fv-name">${esc(n.name)}</span></button>`}).join('')+`</div><div class="fv-nav"><button class="btn" data-act="stg" data-i="${stage-1}" ${stage?'':'disabled'}>← Anterior</button><button class="btn${pick?' gold':''}" data-act="stg" data-i="${stage+1}">${stage===cats.length-1?'Ver mi papeleta':'Siguiente →'}</button></div></div>`;
-    if(owner){const srt=[...c.nominees].sort((a,b)=>(t[b.id]||0)-(t[a.id]||0)),mx=Math.max(1,...srt.map(n=>t[n.id]||0));h+=`<div class="fv-owner"><span class="lbl">Recuento secreto (solo tú) · ${tot} votos</span><ul class="tally">${srt.map(n=>`<li><span>${esc(n.name)}</span><div class="bar"><i style="width:${(t[n.id]||0)/mx*100}%"></i></div><b>${t[n.id]||0}</b><span></span></li>`).join('')}</ul></div>`}
+    if(owner){const srt=[...c.nominees].sort((a,b)=>(t[b.id]||0)-(t[a.id]||0)),mx=Math.max(1,...srt.map(n=>t[n.id]||0));h+=`<div class="fv-owner"><span class="lbl">Recuento secreto (solo tú) · ${tot} votos</span><ul class="tally">${srt.map(n=>`<li><span>${esc(n.name)}</span><div class="bar"><i style="width:${(t[n.id]||0)/mx*100}%"></i></div><b>${t[n.id]||0}</b><span></span></li>`).join('')}</ul><span class="lbl">Evolución (solo tú)</span>${chartSvg(c,true)}</div>`}
   }
   if(owner){const voters=Object.entries(finals).filter(([u,f])=>f&&f.picks&&Object.keys(f.picks).length).map(([u])=>fix(claimOf(u)||(users[u]&&users[u].name)||'?'));h+=`<p class="meta" style="margin-top:14px">Han votado (${voters.length}): ${voters.length?voters.map(esc).join(', '):'nadie todavía'}. Qué ha votado cada uno no se guarda a la vista de nadie más que tú.</p>`}
   return h+'</section>';
@@ -468,11 +495,11 @@ function renderWho(){const w=$('#who');if(!authUser){w.textContent='';return}w.i
 function stepStatus(p){if(cfg.nextPhase===p&&cfg.nextAt>Date.now()&&cfg.phase<p)return'Abre '+fmtD.format(cfg.nextAt);if(p===4)return cfg.phase===4?'En directo':'Final';if(cfg.phase>p)return'Cerrada';if(cfg.phase<p)return'Próximamente';const e=endOf(p);if(e&&Date.now()>=e)return'Plazo terminado';return e?'Cierra '+fmtD.format(e):'Abierta'}
 function render(){
   const t=tab??cfg.phase;
-  const stepsHtml=PH.map(p=>`<button class="step${t===p.n?' sel':''}${cfg.phase===p.n?' live':''}" data-tab="${p.n}" aria-current="${t===p.n}"><span class="st">${p.t}</span><span class="ss">${esc(stepStatus(p.n))}</span></button>`).join('')+`<button class="step${t==='fotos'?' sel':''}" data-tab="fotos"><span class="st">Nominados oficiales</span><span class="ss">${owner?'Sube las fotos':'Fotos y categorías'}</span></button>`+(owner?`<button class="step${t==='admin'?' sel':''}" data-tab="admin"><span class="st">Organizador</span><span class="ss">Solo tú</span></button>`:'');
+  const stepsHtml=PH.map(p=>`<button class="step${t===p.n?' sel':''}${cfg.phase===p.n?' live':''}" data-tab="${p.n}" aria-current="${t===p.n}"><span class="st">${p.t}</span><span class="ss">${esc(stepStatus(p.n))}</span></button>`).join('')+`<button class="step${t==='fotos'?' sel':''}" data-tab="fotos"><span class="st">Nominados oficiales</span><span class="ss">${owner?'Sube las fotos':'Fotos y categorías'}</span></button>`+(owner?`<button class="step${t==='charts'?' sel':''}" data-tab="charts"><span class="st">Gráficas</span><span class="ss">Solo tú</span></button><button class="step${t==='admin'?' sel':''}" data-tab="admin"><span class="st">Organizador</span><span class="ss">Solo tú</span></button>`:'');
   if(stepsHtml!==render.lastSteps){$('#steps').innerHTML=stepsHtml;render.lastSteps=stepsHtml}
   const keep={},f=document.activeElement&&document.activeElement.id;
   document.querySelectorAll('#view input[id],#view textarea[id]').forEach(i=>{if(i.type!=='file')keep[i.id]=i.value});
-  const viewHtml=!me?vLogin():(t==='who'||(claimsLoaded&&!myM&&!owner&&cfg.phase>=2&&cfg.phase<=3&&(t===2||t===3)))?vWho():t==='admin'?vAdmin():t==='fotos'?vPhotos():t===1?v1():t===2?v2():t===3?v3():v4();
+  const viewHtml=!me?vLogin():(t==='who'||(claimsLoaded&&!myM&&!owner&&cfg.phase>=2&&cfg.phase<=3&&(t===2||t===3)))?vWho():t==='admin'?vAdmin():t==='charts'?vCharts():t==='fotos'?vPhotos():t===1?v1():t===2?v2():t===3?v3():v4();
   if(viewHtml===render.lastView){tick();renderWho();return}
   render.lastView=viewHtml;$('#view').innerHTML=viewHtml;
   for(const [id,v] of Object.entries(keep)){const i=document.getElementById(id);if(i&&v)i.value=v}
@@ -480,7 +507,7 @@ function render(){
   tick();
   renderWho();
 }
-function applyNext(){if(cfg.nextPhase&&cfg.nextAt&&Date.now()>=cfg.nextAt&&cfg.phase<cfg.nextPhase){const np=cfg.nextPhase;cfg={...cfg,phase:np};if(tab===np-1)tab=null;if(owner)saveCfg(x=>{x.phase=np;x.nextPhase=null;x.nextAt=null});return true}return false}
+function applyNext(){if(cfg.nextPhase&&cfg.nextAt&&Date.now()>=cfg.nextAt&&cfg.phase<cfg.nextPhase){const np=cfg.nextPhase;cfg={...cfg,phase:np};if(tab===np-1)tab=null;if(owner)saveCfg(x=>{x.phase=np;x.openedAt=x.nextAt;x.nextPhase=null;x.nextAt=null});return true}return false}
 function tick(){
   if(applyNext()){render();return}
   if(cfg.nextPhase&&cfg.nextAt&&cfg.nextAt>Date.now()){const ms=cfg.nextAt-Date.now(),h=Math.floor(ms/36e5),m=Math.floor(ms/6e4)%60,s=Math.floor(ms/1e3)%60;$('#count').textContent=`${PH[cfg.nextPhase-1].t} abre en ${h}h ${String(m).padStart(2,'0')}m ${String(s).padStart(2,'0')}s`;return}
@@ -504,7 +531,7 @@ function burst(el){
 }
 async function toData(f){const bm=await createImageBitmap(f),s=Math.min(1,560/Math.max(bm.width,bm.height)),cv=document.createElement('canvas');cv.width=Math.round(bm.width*s);cv.height=Math.round(bm.height*s);cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.82)}
 
-$('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=['admin','fotos','who'].includes(b.dataset.tab)?b.dataset.tab:+b.dataset.tab;render()});
+$('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=['admin','fotos','who','charts'].includes(b.dataset.tab)?b.dataset.tab:+b.dataset.tab;render()});
 $('#view').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT'||b.disabled)return;
   const a=b.dataset.act,id=b.dataset.id,c=b.dataset.c;
