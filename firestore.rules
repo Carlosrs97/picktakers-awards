@@ -6,6 +6,10 @@ service cloud.firestore {
       return signed() && request.auth.token.email_verified == true
         && request.auth.token.email.lower() == 'carlosrojasserrano06@gmail.com';
     }
+    function state() { return get(/databases/$(database)/documents/admin/state).data; }
+    // La cuenta está vinculada a una persona del grupo
+    function member() { return signed() && exists(/databases/$(database)/documents/who/$(request.auth.uid)); }
+
     // Configuración, categorías, nominados y ganadores: solo el organizador
     match /admin/{d} { allow read: if signed(); allow write: if isAdmin(); }
     match /photos/{id} { allow read: if signed(); allow write: if isAdmin(); }
@@ -16,15 +20,43 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['name'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 60;
     }
+    // Antitrampas: cada persona del grupo se vincula a una sola cuenta y cada cuenta a una sola persona.
+    // Se crean juntas (claims/{persona} + who/{uid}); no se pueden cambiar, solo el organizador las borra.
+    match /claims/{m} {
+      allow read: if signed();
+      allow create: if signed()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && m in state().get('members', [])
+        && !exists(/databases/$(database)/documents/who/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/who/$(request.auth.uid)).data.m == m;
+      allow delete: if isAdmin();
+    }
+    match /who/{uid} {
+      allow read: if signed();
+      allow create: if signed() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['m'])
+        && request.resource.data.m is string
+        && !exists(/databases/$(database)/documents/claims/$(request.resource.data.m))
+        && getAfter(/databases/$(database)/documents/claims/$(request.resource.data.m)).data.uid == uid;
+      allow delete: if isAdmin();
+    }
     // Temáticas propuestas: cada uno las suyas (el organizador puede moderar)
     match /proposals/{uid} {
       allow read: if signed();
-      allow write: if (signed() && request.auth.uid == uid) || isAdmin();
+      allow write: if (signed() && request.auth.uid == uid && member()) || isAdmin();
     }
-    // Votos: cada uno solo el suyo
+    // Votos de temáticas y nominados: cada uno solo el suyo, y solo si está vinculado
     match /ballots/{uid} {
       allow read: if signed();
-      allow write: if signed() && request.auth.uid == uid;
+      allow write: if signed() && request.auth.uid == uid && member();
+    }
+    // Votación final: secreta. Cada uno lee y escribe solo el suyo; el organizador lee todos.
+    match /finals/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || isAdmin());
+      allow write: if signed() && request.auth.uid == uid && member()
+        && state().phase == 3
+        && request.resource.data.keys().hasOnly(['picks', 'at']);
     }
   }
 }
