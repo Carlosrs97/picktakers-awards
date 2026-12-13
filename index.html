@@ -447,6 +447,7 @@ function vAdmin(){
   return `<section><h2>Panel del organizador</h2><p class="sub">Solo tú ves esto. Las temáticas se eligen con «Elegir» en la pestaña Temáticas, los nominados con «Nominar» y los ganadores con «Coronar» en la Gala.</p>${advanceBox()}
   <form class="admin" data-form="cfg"><label>Fase activa<select id="a-phase">${PH.map(p=>`<option value="${p.n}" ${cfg.phase===p.n?'selected':''}>${p.t}</option>`).join('')}</select></label>
   ${PH.slice(0,3).map(p=>`<label>Cierre de «${p.t}»<input type="datetime-local" id="a-end${p.n}" value="${loc(cfg.ends&&cfg.ends[p.n])}"></label>`).join('')}
+  <label>Abrir «Votación final» automáticamente<input type="datetime-local" id="a-next" value="${cfg.nextAt?loc(new Date(cfg.nextAt).toISOString()):''}"></label>
   <label>Nominados por categoría<input type="number" id="a-max" min="2" max="8" value="${maxN()}"></label>
   <button class="btn gold">Guardar cambios</button></form>
   <h3 class="h3">Categorías elegidas (${cfg.cats.length})</h3>
@@ -462,7 +463,7 @@ function vAdmin(){
 }
 function vLogin(){return `<section class="login"><h2>Bienvenido a la gala</h2><p class="sub" style="margin:10px auto 0">Entra con tu cuenta de Google para proponer temáticas, nominar y votar. Tu nombre aparecerá junto a lo que propongas.</p><p class="meta" style="margin-top:10px">Si lo abriste desde WhatsApp o Instagram, ábrelo en Chrome o Safari: Google no deja iniciar sesión dentro de esas apps.</p><button class="btn gold" id="login">Entrar con Google</button></section>`}
 function renderWho(){const w=$('#who');if(!authUser){w.textContent='';return}w.innerHTML=`<span>${esc(authUser.displayName||authUser.email||'')}${owner?' · organizador':''}</span><button class="link" id="logout">Salir</button>`}
-function stepStatus(p){if(p===4)return cfg.phase===4?'En directo':'Final';if(cfg.phase>p)return'Cerrada';if(cfg.phase<p)return'Próximamente';const e=endOf(p);if(e&&Date.now()>=e)return'Plazo terminado';return e?'Cierra '+fmtD.format(e):'Abierta'}
+function stepStatus(p){if(cfg.nextPhase===p&&cfg.nextAt>Date.now()&&cfg.phase<p)return'Abre '+fmtD.format(cfg.nextAt);if(p===4)return cfg.phase===4?'En directo':'Final';if(cfg.phase>p)return'Cerrada';if(cfg.phase<p)return'Próximamente';const e=endOf(p);if(e&&Date.now()>=e)return'Plazo terminado';return e?'Cierra '+fmtD.format(e):'Abierta'}
 function render(){
   const t=tab??cfg.phase;
   $('#steps').innerHTML=PH.map(p=>`<button class="step${t===p.n?' sel':''}${cfg.phase===p.n?' live':''}" data-tab="${p.n}" aria-current="${t===p.n}"><span class="st">${p.t}</span><span class="ss">${esc(stepStatus(p.n))}</span></button>`).join('')+`<button class="step${t==='fotos'?' sel':''}" data-tab="fotos"><span class="st">Nominados oficiales</span><span class="ss">${owner?'Sube las fotos':'Fotos y categorías'}</span></button>`+(owner?`<button class="step${t==='admin'?' sel':''}" data-tab="admin"><span class="st">Organizador</span><span class="ss">Solo tú</span></button>`:'');
@@ -474,7 +475,10 @@ function render(){
   tick();
   renderWho();
 }
+function applyNext(){if(cfg.nextPhase&&cfg.nextAt&&Date.now()>=cfg.nextAt&&cfg.phase<cfg.nextPhase){const np=cfg.nextPhase;cfg={...cfg,phase:np};if(tab===np-1)tab=null;if(owner)saveCfg(x=>{x.phase=np;x.nextPhase=null;x.nextAt=null});return true}return false}
 function tick(){
+  if(applyNext()){render();return}
+  if(cfg.nextPhase&&cfg.nextAt&&cfg.nextAt>Date.now()){const ms=cfg.nextAt-Date.now(),h=Math.floor(ms/36e5),m=Math.floor(ms/6e4)%60,s=Math.floor(ms/1e3)%60;$('#count').textContent=`${PH[cfg.nextPhase-1].t} abre en ${h}h ${String(m).padStart(2,'0')}m ${String(s).padStart(2,'0')}s`;return}
   const p=cfg.phase,e=endOf(p),el=$('#count');
   if(p>3){el.textContent='Noche de gala';return}
   if(!e){el.textContent=`Fase abierta: ${PH[p-1].t}`;return}
@@ -543,7 +547,7 @@ $('#view').addEventListener('submit',e=>{
   else if(k==='cat'){if(!val)return;inp.value='';saveCfg(x=>x.cats.push({id:rid(),name:val,type:guessType(val),size:2,nominees:[],winner:null,revealed:false}))}
   else if(k==='media'){if(!validMedia(val)){toast('Pon el nombre de un archivo (.mp4, .jpg…) o un enlace https.');return}const id=f.dataset.id;saveCfg(x=>{const q=x.cats.find(q=>q.id===c),n=q&&q.nominees.find(n=>n.id===id);if(n)n.media=val||null});toast('Guardado')}
   else if(k==='members'){const l=[...new Set($('#a-members').value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean))].slice(0,80);if(l.length<2){toast('Pon al menos dos nombres.');return}saveCfg(x=>{x.members=l});toast('Miembros guardados')}
-  else if(k==='cfg'){const ends={};for(const p of [1,2,3]){const v=$('#a-end'+p).value;ends[p]=v?new Date(v).toISOString():null}const ph=+$('#a-phase').value,mx=Math.max(2,Math.min(8,+$('#a-max').value||4));saveCfg(x=>{x.phase=ph;x.ends=ends;x.maxNoms=mx});toast('Cambios guardados')}
+  else if(k==='cfg'){const ends={};for(const p of [1,2,3]){const v=$('#a-end'+p).value;ends[p]=v?new Date(v).toISOString():null}const ph=+$('#a-phase').value,mx=Math.max(2,Math.min(8,+$('#a-max').value||4));const nv=$('#a-next').value,na=nv?new Date(nv).getTime():null;saveCfg(x=>{x.phase=ph;x.ends=ends;x.maxNoms=mx;x.nextAt=na&&ph<3?na:null;x.nextPhase=na&&ph<3?3:null});toast(na&&ph<3?'Votación final programada':'Cambios guardados')}
 });
 $('#view').addEventListener('toggle',e=>{const d=e.target;if(d.classList&&d.classList.contains('manual')){if(d.open)manOpen.add(d.dataset.c);else manOpen.delete(d.dataset.c)}},true);
 $('#view').addEventListener('change',e=>{const el=e.target,a=el.dataset.act;if(a!=='ctype'&&a!=='csize')return;const i=+el.dataset.i;saveCfg(x=>{const k=x.cats[i];if(!k)return;if(a==='ctype'){k.type=el.value;if(el.value==='grupo'&&!k.size)k.size=2}else k.size=Math.max(2,Math.min(6,+el.value||2))})});
@@ -571,7 +575,7 @@ if(auth)onAuthStateChanged(auth,async u=>{
   const timer=setTimeout(()=>note('No se puede conectar con los datos todavía. Revisa tu conexión.'),10000);
   const fail=e=>{clearTimeout(timer);note(e&&e.code==='permission-denied'?'No tienes acceso a los datos.':'No se pudieron cargar los datos.')};
   put('users/'+u.uid,{name:String(u.displayName||'Sin nombre').slice(0,60)}).catch(()=>{});
-  subs.push(onSnapshot(doc(fs,'admin/state'),s=>{if(s.exists())cfg={phase:1,ends:{},cats:[],maxNoms:4,...s.data()};else if(owner&&!s.metadata.fromCache)put('admin/state',{phase:1,ends:{1:'2026-11-29T22:59:00.000Z',2:null,3:null},cats:[],maxNoms:4}).catch(()=>{});clearTimeout(timer);note('');render()},fail));
+  subs.push(onSnapshot(doc(fs,'admin/state'),s=>{if(s.exists()){cfg={phase:1,ends:{},cats:[],maxNoms:4,...s.data()};applyNext()}else if(owner&&!s.metadata.fromCache)put('admin/state',{phase:1,ends:{1:'2026-11-29T22:59:00.000Z',2:null,3:null},cats:[],maxNoms:4}).catch(()=>{});clearTimeout(timer);note('');render()},fail));
   subs.push(onSnapshot(collection(fs,'proposals'),s=>{props={};s.forEach(d=>props[d.id]=d.data());render()},()=>{}));
   subs.push(onSnapshot(collection(fs,'ballots'),s=>{ballots={};s.forEach(d=>ballots[d.id]=d.data());render()},()=>{}));
   subs.push(onSnapshot(collection(fs,'users'),s=>{users={};s.forEach(d=>users[d.id]=d.data());render()},()=>{}));

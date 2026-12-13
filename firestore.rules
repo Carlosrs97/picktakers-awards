@@ -55,7 +55,7 @@ service cloud.firestore {
     match /finals/{uid} {
       allow read: if signed() && (request.auth.uid == uid || isAdmin());
       allow write: if signed() && request.auth.uid == uid && member()
-        && state().phase == 3
+        && (state().phase == 3 || (state().get('nextPhase', 0) == 3 && state().get('nextAt', null) is int && request.time >= timestamp.value(state().get('nextAt', 0))))
         && request.resource.data.keys().hasOnly(['picks', 'at']);
     }
   }
