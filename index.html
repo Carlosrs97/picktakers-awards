@@ -277,7 +277,7 @@ function chartSvg(c,big){
   if(!ev.length)return '<p class="meta">Todavía no hay votos en esta categoría.</p>';
   const now=Date.now(),t0=Math.min(cfg.openedAt||ev[0].t,ev[0].t)-60e3,t1=Math.max(now,ev[ev.length-1].t+60e3);
   const cnt={};noms.forEach(n=>cnt[n.id]=0);const pts={};noms.forEach(n=>pts[n.id]=[[t0,0]]);
-  for(const e of ev){if(!(e.n in cnt))continue;pts[e.n].push([e.t,cnt[e.n]]);cnt[e.n]++;pts[e.n].push([e.t,cnt[e.n]])}
+  for(const e of ev){if(!(e.n in cnt))continue;cnt[e.n]++;pts[e.n].push([e.t,cnt[e.n]])}
   noms.forEach(n=>pts[n.id].push([t1,cnt[n.id]]));
   const mx=Math.max(1,...Object.values(cnt)),X=t=>L+(t-t0)/(t1-t0)*(W-L-R),Y=v=>T+(1-v/mx)*(H-T-B);
   const f=new Intl.DateTimeFormat('es-ES',(t1-t0)>36e5*20?{weekday:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}:{hour:'2-digit',minute:'2-digit'});
