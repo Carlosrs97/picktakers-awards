@@ -275,14 +275,12 @@ function voteEvents(c){const ev=[];for(const f of Object.values(finals)){const p
 function chartSvg(c,big){
   const ev=voteEvents(c),W=big?760:560,H=big?280:220,L=34,R=10,T=12,B=28,noms=c.nominees||[];
   if(!ev.length)return '<p class="meta">Todavía no hay votos en esta categoría.</p>';
-  const now=Date.now(),t0=Math.min(cfg.openedAt||ev[0].t,ev[0].t)-60e3,t1=Math.max(now,ev[ev.length-1].t+60e3);
-  const cnt={};noms.forEach(n=>cnt[n.id]=0);const pts={};noms.forEach(n=>pts[n.id]=[[t0,0]]);
-  for(const e of ev){if(!(e.n in cnt))continue;cnt[e.n]++;pts[e.n].push([e.t,cnt[e.n]])}
-  noms.forEach(n=>pts[n.id].push([t1,cnt[n.id]]));
-  const mx=Math.max(1,...Object.values(cnt)),X=t=>L+(t-t0)/(t1-t0)*(W-L-R),Y=v=>T+(1-v/mx)*(H-T-B);
-  const f=new Intl.DateTimeFormat('es-ES',(t1-t0)>36e5*20?{weekday:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}:{hour:'2-digit',minute:'2-digit'});
+  const N=ev.length,cnt={};noms.forEach(n=>cnt[n.id]=0);const pts={};noms.forEach(n=>pts[n.id]=[[0,0]]);
+  ev.forEach((e,i)=>{if(e.n in cnt)cnt[e.n]++;noms.forEach(n=>pts[n.id].push([i+1,cnt[n.id]]))});
+  const mx=Math.max(1,...Object.values(cnt)),X=k=>L+k/Math.max(1,N)*(W-L-R),Y=v=>T+(1-v/mx)*(H-T-B);
   let g='';for(let v=0;v<=mx;v+=Math.max(1,Math.ceil(mx/4)))g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#43202d"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" fill="#c8a7b0" font-size="11">${v}</text>`;
-  g+=`<text x="${L}" y="${H-8}" fill="#c8a7b0" font-size="11">${esc(f.format(t0))}</text><text x="${W-R}" y="${H-8}" text-anchor="end" fill="#c8a7b0" font-size="11">${esc(f.format(t1))}</text>`;
+  const st=Math.max(1,Math.ceil(N/12));for(let k=st;k<=N;k+=st)g+=`<line x1="${X(k)}" x2="${X(k)}" y1="${T}" y2="${H-B}" stroke="#2c1421"/><text x="${X(k)}" y="${H-10}" text-anchor="middle" fill="#c8a7b0" font-size="11">${k}</text>`;
+  g+=`<text x="${L}" y="${H-10}" fill="#c8a7b0" font-size="11">voto nº</text>`;
   const ordered=[...noms].sort((a,b)=>cnt[b.id]-cnt[a.id]);
   const lines=noms.map((n,i)=>`<path d="${pts[n.id].map((p,k)=>(k?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="${SERIES[i%SERIES.length]}" stroke-width="3" stroke-linejoin="round"/>`).join('');
   const legend='<div class="lg">'+ordered.map(n=>`<span><i style="background:${SERIES[noms.indexOf(n)%SERIES.length]}"></i>${esc(nomLabel(c,n))} <b>${cnt[n.id]}</b></span>`).join('')+'</div>';
@@ -291,7 +289,7 @@ function chartSvg(c,big){
 function vCharts(){
   if(!owner)return v3();
   const cats=cfg.cats.filter(c=>(c.nominees||[]).length),voters=Object.values(finals).filter(f=>f&&f.picks&&Object.keys(f.picks).length).length;
-  return `<section><h2>Gráficas de la votación</h2><p class="sub">Solo tú ves esta página. Cada línea es un nominado y sube cuando alguien le vota; si alguien cambia su voto, cuenta en el momento del cambio. ${voters} ${voters===1?'persona ha':'personas han'} votado.</p><div class="cats wide">${cats.map(c=>`<article class="cat"><h3>${esc(c.name)}</h3>${chartSvg(c)}</article>`).join('')}</div></section>`;
+  return `<section><h2>Gráficas de la votación</h2><p class="sub">Solo tú ves esta página. Cada línea es un nominado; abajo va el orden de los votos (1º, 2º, 3º…), así se ve cómo ha ido cambiando la carrera voto a voto. Si alguien cambia su voto, cuenta en el orden del cambio. ${voters} ${voters===1?'persona ha':'personas han'} votado.</p><div class="cats wide">${cats.map(c=>`<article class="cat"><h3>${esc(c.name)}</h3>${chartSvg(c)}</article>`).join('')}</div></section>`;
 }
 function claimsAdmin(){
   const ent=Object.entries(claims).sort((a,b)=>a[0].localeCompare(b[0],'es')),miss=rawMembers().filter(m=>!claims[m]);
